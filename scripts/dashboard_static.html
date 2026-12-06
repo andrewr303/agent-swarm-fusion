@@ -330,11 +330,10 @@ let DISCOVERY = {};           // provider -> cached discovery record
 let PROVIDERS = {};           // provider -> roster meta
 
 // discovery options for a provider's model <select>, grouped (opencode families)
-// A provider's models are SELECTABLE only when discovery genuinely returned
-// live models — never for a curated fallback (is_curated) or a failed/unprobed
-// state. A discovery failure must offer only the custom escape hatch (honesty).
+// Match automatic routing's availability checks for the local provider inventory.
 function discoveryAvailable(d) {
-  return !!d && !d.is_curated && (d.status === "live" || d.status === "degraded") && d.models && d.models.length > 0;
+  return !!d && d.dispatchable === true && !d.stale && !d.is_curated &&
+    (d.status === "live" || d.status === "degraded") && d.models && d.models.length > 0;
 }
 function modelOptionsFor(provider) {
   const d = DISCOVERY[provider];

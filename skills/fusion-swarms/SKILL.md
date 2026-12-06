@@ -37,6 +37,13 @@ bash "$FUSION_PLUGIN_ROOT/scripts/swarm.sh" <pattern> "<task>" [opts] --json
 Read the JSON (`pattern`, `transcript`, optional `synthesis`/`final`, `panel`, statuses),
 then synthesize the final answer in Fusion's voice + the audit trail, and record the run.
 
+Heavy and Flow runs use the installed Agent Board (Swarmboard) for specialist
+and stage handoffs. Read the returned `swarmboard` receipt for each task ID
+and peer profile. Specialists can ask one another for evidence or corrections.
+Adjacent Flow stages can hand off dependencies and verification results directly.
+Keep proposals in independent or anonymous rounds scoped to the formation's
+existing reveal rules.
+
 ## The patterns — when to reach for each
 
 | Pattern | Use when | Invocation |

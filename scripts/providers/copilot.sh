@@ -15,7 +15,7 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 prompt_file="${1:?usage: copilot.sh <prompt_file> <out_file> [model]}"
 out_file="${2:?missing out_file}"
-model="${3:-${FUSION_COPILOT_MODEL:-gemini-3.5-flash}}"
+model="$(fusion_select_model copilot "${3:-}")" || exit $?
 timeout_s="${FUSION_COPILOT_TIMEOUT:-600}"
 
 command -v copilot >/dev/null 2>&1 || { echo "[fusion] copilot not installed" >&2; exit 127; }

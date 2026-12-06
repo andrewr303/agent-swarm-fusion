@@ -31,6 +31,7 @@ import os
 import re
 import shutil
 import subprocess
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -55,6 +56,7 @@ _DENY_TOKENS = {
 # only treat a dotted token as a model if it also carries a version digit
 # (matches the opencode "provider/model-1.2" shape).
 _DOMAIN_RE = re.compile(r"\.(com|org|net|io|ai|dev)$", re.I)
+_CACHE_LOCK = threading.Lock()
 
 # One entry per Fusion provider. `binary` mirrors scripts/providers/detect.sh
 # exactly (same command name it probes with `command -v`). `candidates` are
@@ -71,6 +73,12 @@ PROVIDER_PROBES = {
         "candidates": [["node", _ANDREWCODE_ENTRY.as_posix(), "provider", "list", "--json"]],
         "family_hint": (),
         "curated": ["gpt-6.1-sol"],
+    },
+    "andrewcode": {
+        "binary": "node",
+        "candidates": [["node", _ANDREWCODE_ENTRY.as_posix(), "provider", "list", "--json"]],
+        "family_hint": (),
+        "curated": [],
     },
     "copilot": {
         "binary": "copilot",
@@ -122,6 +130,12 @@ PROVIDER_PROBES = {
         "family_hint": ("gemini",),
         "curated": ["Gemini 3.5 Flash (High)", "Gemini 3.1 Pro (High)"],
     },
+    "kimi": {
+        "binary": "kimi",
+        "candidates": [["kimi", "provider", "list", "--json"], ["kimi", "--list-models"]],
+        "family_hint": ("kimi",),
+        "curated": [],
+    },
     # Fable rides the `claude` CLI (Claude Code print mode) — it is the CEO/
     # advisor seat, never a worker or vote. Discovery still reports what
     # Claude models are reachable so the dashboard can show it honestly, but
@@ -131,7 +145,6 @@ PROVIDER_PROBES = {
         "binary": "claude",
         "candidates": [
             ["claude", "--list-models"],
-            ["claude", "models"],
             ["claude", "--help"],
         ],
         "family_hint": ("claude", "opus", "sonnet", "haiku", "fable"),
@@ -179,6 +192,8 @@ def _run_probe(argv: list[str]) -> tuple[int, str]:
     kwargs: dict = {}
     if os.name == "nt":
         kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
+    else:
+        kwargs["start_new_session"] = True
     try:
         proc = subprocess.Popen(
             argv,
@@ -294,13 +309,18 @@ def _load_cache() -> dict:
 
 
 def _save_cache(cache: dict) -> None:
-    try:
-        STATE_DIR.mkdir(parents=True, exist_ok=True)
-        tmp = CACHE_FILE.with_suffix(".tmp")
-        tmp.write_text(json.dumps(cache, indent=2), encoding="utf-8")
-        os.replace(tmp, CACHE_FILE)
-    except Exception:
-        pass  # cache is a pure optimization; never fail discovery over it
+    with _CACHE_LOCK:
+        try:
+            STATE_DIR.mkdir(parents=True, exist_ok=True)
+            tmp = CACHE_FILE.with_suffix(f".{os.getpid()}.tmp")
+            latest = _load_cache()
+            for provider, entry in cache.items():
+                if entry.get("cached_at", 0) >= latest.get(provider, {}).get("cached_at", 0):
+                    latest[provider] = entry
+            tmp.write_text(json.dumps(latest, indent=2), encoding="utf-8")
+            os.replace(tmp, CACHE_FILE)
+        except Exception:
+            pass  # cache is an optimization
 
 
 def _cache_fresh(entry: Optional[dict]) -> bool:
@@ -330,7 +350,7 @@ def discover(provider: str, force: bool = False) -> dict:
     # transport results without changing the public OAuth provider/seat ID.
     if provider == "codex" and cached and cached.get("transport") != "andrewcode":
         cached = None
-    if not force and _cache_fresh(cached):
+    if not force and cached is not None and "dispatchable" in cached and _cache_fresh(cached):
         result = dict(cached)
         result["stale"] = False
         return result
@@ -342,6 +362,8 @@ def discover(provider: str, force: bool = False) -> dict:
             "provider": provider, "status": "missing", "models": list(spec["curated"]),
             "source": f"{binary} not on PATH — showing curated defaults",
             "cached_at": time.time(), "stale": False, "is_curated": True,
+            "dispatchable": False,
+            "missing_binary": True,
         }
         cache[provider] = result
         _save_cache(cache)
@@ -350,6 +372,7 @@ def discover(provider: str, force: bool = False) -> dict:
     collected: list[str] = []
     evidence = ""
     degraded = False
+    dispatchable = False
     for argv in spec["candidates"]:
         # Resolve argv[0] to the path shutil.which found (e.g. opencode.CMD on
         # Windows) — subprocess.Popen does not do PATHEXT resolution the way
@@ -370,9 +393,14 @@ def discover(provider: str, force: bool = False) -> dict:
         is_help_candidate = argv[-1] in ("--help", "-h")
         if not is_help_candidate and _looks_like_failure(text):
             continue
-        if provider == "codex":
+        if provider in ("codex", "andrewcode") or argv[1:3] == ["provider", "list"]:
             from .andrewcode_cli import model_aliases
-            found = model_aliases(text)
+            owner = {"codex": "codex", "kimi": "azure"}.get(provider)
+            found = model_aliases(text, owner)
+        elif provider == "agy" and not is_help_candidate:
+            found = [line.split("\t", 1)[0].strip() for line in text.splitlines() if "\t" in line]
+            if not found:
+                found = _parse_json_models(text) or _parse_text_models(text, spec["family_hint"])
         else:
             found = _parse_json_models(text) + _parse_text_models(
                 text, spec["family_hint"], spec.get("slash_shape", False)
@@ -380,6 +408,7 @@ def discover(provider: str, force: bool = False) -> dict:
         if found:
             collected.extend(found)
             evidence = " ".join(argv)  # only attribute to the candidate that actually produced models
+            dispatchable = not is_help_candidate
             break
 
     models = _unique(collected)
@@ -389,6 +418,7 @@ def discover(provider: str, force: bool = False) -> dict:
             "provider": provider, "status": status, "models": models,
             "source": f"discovered via `{evidence}`",
             "cached_at": time.time(), "stale": False, "is_curated": False,
+            "dispatchable": dispatchable,
         }
     else:
         # binary is on PATH but no probe yielded a model list -> curated fallback.
@@ -399,6 +429,7 @@ def discover(provider: str, force: bool = False) -> dict:
             "models": list(spec["curated"]),
             "source": f"discovery returned no model list after `{evidence or binary}` — curated defaults",
             "cached_at": time.time(), "stale": False, "is_curated": True,
+            "dispatchable": False,
         }
     if provider == "codex":
         result["transport"] = "andrewcode"

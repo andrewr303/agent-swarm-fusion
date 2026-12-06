@@ -60,10 +60,17 @@ Everyone else talks on **one Hive Board**.
 
 **The org chart:** the architect is the only human-facing surface. Captains
 talk to their children. Children of different captains can talk (cross-lineage)
-when `cross_talk` is on. The architect can talk to everyone. Communication is
-ONE Hive Board — a Slack-channel + forum hybrid, file + SQLite (WAL, no
-daemon), greppable JSONL beside the db. It is **not** human-facing except
-through the architect/host.
+when `cross_talk` is on and the communication policy is open. The architect
+can talk to everyone. The Hive Board maintains the execution tree and native
+messages, with SQLite and a readable JSONL journal.
+
+Live open and lineage runs also prepare tasks on the installed Agent Board
+(Swarmboard). The output identifies the run's work channel and each captain
+and child's Swarmboard profile and task ID. Workers check their own inbox
+at intake and milestones, exchange direct questions and verified handoffs with
+their permitted peers, and relay inaccessible messages through the operator.
+Keep scoped traffic in task threads or DMs. Swarmboard records dispatch status,
+while the architect and operator validate the actual results.
 
 ## Example — 4 captains, muse + glm, 4 children each
 

@@ -119,6 +119,9 @@ def _parser():
             aliases.append(dashed)
         form = forms.add_parser(name, aliases=aliases)
         form.set_defaults(form=name)
+        if name == "blackboard":
+            form.add_argument("--swarmboard-as", metavar="PROFILE",
+                              help="Publish the question and role entries to one Swarmboard thread as PROFILE")
         task_group = form.add_mutually_exclusive_group(required=True)
         task_group.add_argument("--task")
         task_group.add_argument("--task-file", type=Path)
@@ -274,6 +277,9 @@ def _prepare_run(args):
             task = [{"id": "task-1", "text": task, "task_class": "general"}]
     if form == "blackboard" and "roles" not in options:
         raise UsageError("provide --roles-json or --providers")
+    if form == "blackboard" and args.swarmboard_as is not None:
+        from .swarmboard import SwarmboardWriter
+        options["port"] = SwarmboardWriter(args.swarmboard_as)
     if form == "hedged_race" and "isolation_dirs" in options:
         directories = [Path(path).resolve(strict=True) for path in options.pop("isolation_dirs")]
         n_attempts = 1 + min(options.get("max_hedges", 2), len(set(options["backups"])))
@@ -294,11 +300,12 @@ def _run(args):
                     max_tokens=args.budget_tokens, deadline_s=args.deadline_s)
     verifier = command_verifier(args.gate_cmd, cwd=args.cwd) if args.gate_cmd else None
     dispatch = _fake_dispatch()
+    coordinate = dispatch is None
     if args.cwd:
         if args.form in ("auction", "blackboard", "critic_repair", "loop_until_dry", "pair_swap", "single"):
             options["cwd"] = args.cwd
         else:
-            invoke = dispatch or default_dispatch()
+            invoke = dispatch or default_dispatch(args.form)
 
             def dispatch(provider, prompt, *, cwd=None, **kwargs):
                 return invoke(provider, prompt, cwd=cwd or args.cwd, **kwargs)
@@ -322,7 +329,7 @@ def _run(args):
     old_handlers = {sig: signal.signal(sig, on_signal) for sig in (signal.SIGINT, signal.SIGTERM)}
     try:
         ctx = FormContext(args.form, run_dir=args.run_dir, budget=budget, cancel=cancel,
-                          dispatch_fn=dispatch, verifier=verifier)
+                          dispatch_fn=dispatch, verifier=verifier, coordinate=coordinate)
         try:
             result = runner(task, ctx=ctx, **options)
         except Exception:

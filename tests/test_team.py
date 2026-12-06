@@ -2,6 +2,7 @@
 import copy
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -12,6 +13,8 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python"))
 from fusion_swarm import adapter, team
 from fusion_swarm.board import BoardError, HiveBoard
+from fusion_swarm.mcp_server import CoordinationServer
+from fusion_swarm.swarmboard import Swarmboard
 
 
 class TeamTests(unittest.TestCase):
@@ -60,6 +63,116 @@ class TeamTests(unittest.TestCase):
         self.assertEqual(plan["leadership"], "idiot-boss")
         self.assertEqual(plan["coordination_peers"]["first"], ["lead", "second"])
         self.assertEqual(plan["roster"], self.spec["roster"])
+
+    def test_dependency_handoffs_connect_only_adjacent_owners(self):
+        spec = copy.deepcopy(self.spec)
+        spec["roster"].append({"id": "third", "model": "m", "provider": "native"})
+        spec["jobs"].append({**spec["jobs"][0], "id": "c", "assigned_to": "third", "writes": ["c.py"]})
+        spec["strategy"] = {"communication": "dependency-handoff"}
+        plan = team.compile_spec(spec, form="pipeline")
+        self.assertEqual(plan["coordination_peers"], {
+            "first": ["lead", "second"], "second": ["lead", "first", "third"], "third": ["lead", "second"]})
+        spec["jobs"][0]["writes"] = []
+        spec["jobs"][1]["writes"] = []
+        with self.assertRaisesRegex(BoardError, "privacy"):
+            team.compile_spec(spec, form="council")
+
+    def test_swarmboard_packets_identify_only_allowed_peers(self):
+        for host in ("codex", "claude"):
+            with self.subTest(host=host), patch("fusion_swarm.team.detect_host", return_value=host):
+                plan = team.compile_spec(self.spec, form="mesh")
+                path = str(self.root / (host + ".sqlite"))
+                prepared = team.prepare(plan, path)
+                addresses = prepared["swarmboard_profiles"]
+                self.assertEqual(len(set(addresses.values())), 3)
+                self.assertRegex(addresses["first"], "^" + host + r"-[0-9a-f]{12}-2$")
+                self.assertIn("second=@" + addresses["second"], prepared["worker_packets"]["a"])
+                with patch("fusion_swarm.team.detect_host", return_value="unknown"):
+                    self.assertEqual(team.prepare(plan, path)["swarmboard_profiles"], addresses)
+                with HiveBoard(path) as board:
+                    board.create_run("lead", plan["run_id"], host, {
+                        "host": host, "source": "live-runtime", "models": plan["allowed_models"],
+                        "operations": ["dispatch"], "explicitly_requested": True})
+                    packet = board.dispatch_actions("lead", plan["run_id"])[0]
+                    self.assertEqual(packet["swarmboard_profile"], addresses["first"])
+                    self.assertEqual(packet["swarmboard_lead"], addresses["lead"])
+                    self.assertEqual(packet["prompt"], prepared["worker_packets"]["a"])
+
+    @unittest.skipUnless(shutil.which("swarmboard"), "Swarmboard CLI is optional")
+    def test_mesh_worker_addresses_exchange_a_handoff_on_swarmboard(self):
+        packet = team.prepare(team.compile_spec(self.spec, form="mesh"), str(self.root / "fusion.sqlite"))
+        profiles = packet["swarmboard_profiles"]
+        options = ["--db", str(self.root / "peers.sqlite"), "--mode", "file", "--json"]
+        def board(seat, *args):
+            result = subprocess.run(["swarmboard", *args, "--as", profiles[seat], *options],
+                                    capture_output=True, text=True, timeout=15)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return json.loads(result.stdout)
+        board("first", "dm", profiles["second"], "Task a: parser accepts v2")
+        received = board("second", "inbox")
+        self.assertTrue(any(dm["peer"] == profiles["first"] and "parser accepts v2" in dm["lastExcerpt"]
+                            for dm in received["unreadDms"]))
+        board("second", "dm", profiles["first"], "Task b: fixture updated")
+        self.assertTrue(any("fixture updated" in n["excerpt"] for n in board("first", "inbox")["notifications"]))
+
+    @unittest.skipUnless(shutil.which("swarmboard"), "Swarmboard CLI is optional")
+    def test_native_dispatch_publishes_swarmboard_dag_and_peer_handoff(self):
+        workspace = self.root / "workspace"
+        workspace.mkdir()
+        db = str(self.root / "fusion.sqlite")
+        shared = self.root / "swarmboard.sqlite"
+        spec = {**self.spec, "workspace": str(workspace),
+                "strategy": {"communication": "dependency-handoff"}}
+        plan = team.compile_spec(spec, form="pipeline")
+        prepared = team.prepare(plan, db)
+        profiles = prepared["swarmboard_profiles"]
+        with patch.dict(os.environ, {
+            "SWARMBOARD_DB": str(shared), "SWARMBOARD_MODE": "file", "FUSION_SWARMBOARD": "on",
+            "FUSION_SWARMBOARD_COMMAND": shutil.which("swarmboard"), "XDG_STATE_HOME": str(self.root / "state"),
+        }):
+            self.assertFalse(shared.exists())
+            engine = Swarmboard.discover()
+            with HiveBoard(db) as board:
+                board.create_run("lead", plan["run_id"], "codex", {
+                    "host": "codex", "source": "live-runtime", "models": plan["allowed_models"],
+                    "operations": ["dispatch"],
+                })
+                server = CoordinationServer(db)
+                self.addCleanup(server.close)
+                first, = server.call("dispatch_actions", {"agent_id": "lead", "run_id": plan["run_id"]})
+                route = first["swarmboard"]
+                self.assertEqual(route["status"], "ready", route)
+                self.assertIn("Swarmboard task #" + route["task_id"], first["prompt"])
+                self.assertIn("@" + profiles["second"], first["prompt"])
+                first_id = route["task_id"]
+                listed = engine.call(profiles["lead"], "tasks", "list", route["work"], "--state", "all")
+                before = [entry["message"] for entry in listed["tasks"]]
+                self.assertEqual(len(before), 2)
+                dependent, = [task for task in before if task["id"] != first_id]
+                self.assertEqual(dependent["task"]["state"], "waiting")
+                self.assertEqual(dependent["task"]["needs"], [first_id])
+                engine.call(profiles["first"], "tasks", "claim", first_id)
+                engine.call(profiles["first"], "dm", profiles["second"], "Use parser fixture v2")
+                inbox = engine.call(profiles["second"], "inbox")
+                self.assertTrue(any("parser fixture v2" in item["excerpt"] for item in inbox["notifications"]))
+                engine.call(profiles["second"], "dm", profiles["first"], "Confirmed fixture version")
+                inbox = engine.call(profiles["first"], "inbox")
+                self.assertTrue(any("Confirmed fixture version" in item["excerpt"] for item in inbox["notifications"]))
+                engine.call(profiles["first"], "tasks", "complete", first_id, "Confirmed fixture version")
+                self.assertEqual(board.dispatch_actions("lead", plan["run_id"], swarmboard=True), [first])
+                ticket_id = first["ticket_id"]
+                claim = board.claim_dispatch("lead", ticket_id, "test-controller")
+                board.observe_runtime("lead", ticket_id, claim["claim_token"], claim["version"],
+                                      "test-native-handle", first["model"], "stopped", "fixture:finished")
+                board.submit_runtime_result("lead", ticket_id, {"task_id": "a", "attempt": 1,
+                                            "status": "complete", "summary": "A verified", "changed_paths": []})
+                self.assertEqual(board.dispatch_actions("lead", plan["run_id"], swarmboard=True), [])
+                board.review_task("lead", "a", 1, "accept", "Inspected artifact")
+            with HiveBoard(db) as board:
+                second = next(packet for packet in board.dispatch_actions("lead", plan["run_id"], swarmboard=True)
+                              if packet["task_id"] == "b")
+                self.assertEqual(second["swarmboard"]["task_id"], dependent["id"])
+                self.assertEqual(second["swarmboard"]["board_id"], route["board_id"])
 
     def test_unscheduled_writers_cannot_share_a_scope_even_if_same_model_or_agent(self):
         spec = copy.deepcopy(self.spec)

@@ -168,13 +168,9 @@ class TestRosterAndCEO(unittest.TestCase):
         self.assertEqual(adapter.WORKER_PROVIDERS, ["andrewcode", "agy", "opencode", "grok"])
 
     def test_andrewcode_is_first_worker(self):
-        # Labor layer: andrewcode workers run meta/muse-spark-1.3-contributor.
+        # The first worker seat keeps its harness and resolves its model at dispatch.
         from fusion_swarm import adapter
         self.assertEqual(adapter.WORKER_PROVIDERS[0], "andrewcode")
-        self.assertEqual(
-            adapter.PROVIDER_META["andrewcode"]["model"],
-            "meta/muse-spark-1.3-contributor",
-        )
 
     def test_fast_tier_runs_two_agy_sessions(self):
         from fusion_swarm import adapter

@@ -3,7 +3,7 @@ name: fusion-ultraswarm
 description: >-
   UltraSwarm mode. Use when the user wants UltraCode-flavored Fusion
   with Codex as host plus Grok, OpenCode, Copilot, and optionally an external Codex CLI. Presents model lists with
-  easy defaults (opencode=glm-5.2, copilot=gemini-3.5-flash), lets user type
+  automatic choices from current provider catalogs, lets user type
   choices, persists the selection, then runs the real council.
 ---
 
@@ -21,10 +21,10 @@ When this skill activates, run model discovery in the very first step. Do not op
 
 Roster:
 - codex (Codex host xhigh) — conductor, assigns work, final integration + judge
-- optional external codex CLI (gpt-5.5 xhigh) — enable only with `FUSION_HOST=none`
-- grok (grok build high) — realtime / research / edge cases
-- opencode (user choice or default glm-5.2)
-- copilot (user choice or default gemini-3.5-flash)
+- optional external Codex consultation (premium catalog model) — enable only with `FUSION_HOST=none`
+- Grok (current provider model) — realtime / research / edge cases
+- OpenCode (explicit selection or a premium catalog choice)
+- Copilot (explicit selection or its current automatic model)
 
 ## Selection flow (no TTY prompts from the agent)
 On first call (or when selection is missing/stale):
@@ -38,21 +38,21 @@ On first call (or when selection is missing/stale):
 2. Present two clean numbered lists to the user.
 
    **Defaults (one-command accept):**
-   - OpenCode default: `opencode-go/glm-5.2`  (index 1 in the fallback list)
-   - Copilot  default: `gemini-3.5-flash`
+   Read the automatic choices from `defaults` in the selector output. If no
+   automatic choice is listed, ask for an exact provider model ID.
 
 3. Ask the user to reply with choices + task, e.g.:
    - `default`   (or just the task)
    - `opencode=1 copilot=default`
-   - `opencode=opencode-go/glm-5.2 copilot=gemini-3.5-flash Build a ...`
+   - `opencode=<exact-model-id> copilot=<exact-model-id> Build a ...`
    - `2 1` (OpenCode #2, Copilot #1)
 
 4. Once you have the three pieces (or user said "default"), persist with the
    non-interactive selector:
    ```
    python "$FUSION_PLUGIN_ROOT/scripts/ultraswarm_selector.py" \
-     --opencode "opencode-go/glm-5.2" \
-     --copilot "gemini-3.5-flash" \
+     --opencode default \
+     --copilot default \
      --task "the full task here" \
      --non-interactive
    ```
@@ -75,11 +75,19 @@ The selector above is the supported non-interactive path.
    - What concrete piece should *you* own?
 4. Collect outputs. Mark any that produced nothing or errored as **absent** (absent ≠ agreement).
 5. **Codex assigns work**: Produce a clear plan + one task per agent (including a task for yourself).
-   Make tasks specific and checkable.
+   Make tasks specific and checkable. After independent proposals close, use the
+   installed Swarmboard to queue the assignments. Allocate each seat a unique
+   <harness>-<short-run>-<n> profile and pass the task ID, profile, allowed
+   peer handles and ~/.agents/skills/swarmboard/SKILL.md in the actual prompt.
+   Ask workers to DM the affected peer on a changed assumption, dependency,
+   blocker or useful test result. Use their own wording and request a specific
+   action. Read replies before handoff and ack after handling them. When a
+   provider lacks board access, relay its finding with attribution. Use real
+   adapter results to establish completion.
 6. Dispatch the external agents using the real adapters, passing the selected model:
    - `bash "$FUSION_PLUGIN_ROOT/scripts/fusion.sh" dispatch opencode <prompt> <out> "$FUSION_OPENCODE_MODEL" high`
    - `bash "$FUSION_PLUGIN_ROOT/scripts/fusion.sh" dispatch copilot  <prompt> <out> "$FUSION_COPILOT_MODEL"`
-   - Same for grok and optional external codex (they use their fixed models).
+   - For Grok and optional external Codex, pass an empty model and role `reviewer` after the workspace argument to resolve a premium model. Keep any explicit selection.
    Codex's own task is done in-context.
 7. When all workers finish, **Codex integrates**:
    - Combine the pieces.

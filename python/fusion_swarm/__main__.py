@@ -35,8 +35,15 @@ from . import gate as gatemod
 from . import metaloop as metaloopmod
 from . import policy as policymod
 from .contracts import TaskSpec, ContractError
+from .formation_board import ProviderCoordination, provider_scope
 
 NEEDS_PROVIDER = {"bestof", "reflexion", "selfconsist", "gkp"}
+BOARD_TRACKED = {
+    "moa", "discuss", "hierarchy", "graph", "refine", "bestof", "reflexion",
+    "selfconsist", "gkp", "ladder", "speclock", "breaker", "ballot", "race",
+    "speculate", "tournament", "harden", "evolve", "island-evolve",
+}
+PEER_FORMATIONS = {"hierarchy", "graph", "speclock"}
 
 
 def build_parser():
@@ -201,10 +208,20 @@ def _metaloop_report(task, args):
     the deterministic scaffold it reads from."""
     cfg = _metaloop_config(args)
     live = adapter.metaloop_availability()
+    from . import model_routing
+
+    def seat_record(provider):
+        meta = {key: value for key, value in adapter.PROVIDER_META.get(provider, {}).items()
+                if key != "strengths"}
+        role = {"fast": "collector", "expert": "worker"}.get(meta.get("tier"), meta.get("tier", "worker"))
+        choice = model_routing.resolve(provider, role=role, mode="metaloop",
+                                       model=meta.get("model") or "", probe=False)
+        return {**meta, "model": choice.model or None, "model_source": choice.source,
+                "model_tier": choice.tier, "sessions": adapter.WORKER_SESSIONS.get(provider, 1),
+                "available": bool(live.get(provider))}
+
     roster = {
-        p: {**{k: v for k, v in adapter.PROVIDER_META.get(p, {}).items() if k != "strengths"},
-            "sessions": adapter.WORKER_SESSIONS.get(p, 1),
-            "available": bool(live.get(p))}
+        p: seat_record(p)
         for p in (adapter.OPERATOR_PROVIDERS + adapter.WORKER_PROVIDERS + adapter.ADVISOR_PROVIDERS)
     }
     out = {
@@ -459,10 +476,18 @@ def _unknown_providers(provs):
     return [x for x in provs if x not in known]
 
 
-def main(argv=None):
+def main(argv=None, *, live_cli=False):
     ap = build_parser()
     args = ap.parse_args(argv)
+    pattern = args.pattern
+    coordination = None
+    if live_cli and pattern in BOARD_TRACKED:
+        coordination = ProviderCoordination(pattern, independent=pattern not in PEER_FORMATIONS)
+    with provider_scope(coordination):
+        return _run(ap, args, coordination)
 
+
+def _run(ap, args, coordination):
     p = args.pattern
     if p in ("team", "sidekick", "genius-boss", "idiot-boss", "forms"):
         from . import team
@@ -703,6 +728,8 @@ def main(argv=None):
     if not args.no_record and not _no_record and not res.get("blocked"):
         adapter.record_run(_ledger_record(p, res))
 
+    if coordination and (receipt := coordination.receipt()):
+        res["swarmboard"] = receipt
     if args.json:
         print(json.dumps(res, ensure_ascii=False, indent=2))
     else:
@@ -711,4 +738,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(live_cli=True))

@@ -330,7 +330,7 @@ Source: `repo_read_status` and `verify_repo_receipt` in `scripts/ureview.sh`.
 
 ## Boards
 
-Fusion has two boards that share no code. HiveBoard is `board.py` behind `fusion-coordination` and VBoard is `python/fusion_swarm/vboard/` behind `fusion-board`. See [COORDINATION.md](COORDINATION.md) and [VBOARD.md](VBOARD.md).
+Fusion has two boards that share no code. HiveBoard is `board.py` behind `fusion-coordination` and VBoard is `python/fusion_swarm/vboard/` behind `fusion-board`. See [COORDINATION.md](COORDINATION.md) and [VBoard compatibility reference](VBOARD_REFERENCE.md).
 
 ### A board reports it is locked or busy
 
@@ -509,6 +509,6 @@ The installer's verification steps check the installed forms, the coordination M
 
 - [GETTING_STARTED.md](GETTING_STARTED.md) for install and the first offline run.
 - [PEERS.md](PEERS.md) for providers, transports and the Codex gate.
-- [VBOARD.md](VBOARD.md) and [COORDINATION.md](COORDINATION.md) for the two boards.
+- [VBoard compatibility reference](VBOARD_REFERENCE.md) and [COORDINATION.md](COORDINATION.md) for the two boards.
 - [FORMS.md](FORMS.md) for runtime forms, budgets and salvage.
 - [COCKPIT.md](COCKPIT.md) for the dashboard and terminal view.

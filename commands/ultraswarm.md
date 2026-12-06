@@ -13,7 +13,7 @@ Invoke the **fusion-ultraswarm** skill.
 
 The skill will:
 - Show current OpenCode and Copilot model lists (with live discovery when possible).
-- Offer easy defaults: opencode=opencode-go/glm-5.2 , copilot=gemini-3.5-flash
+- Offer current automatic choices from the selector output and preserve exact user choices.
 - Let you reply with choices (numbers, ids, or "default") + confirm/override the task.
 - Persist the selection non-interactively.
 - Then run the real five-agent council (approach discussion → Claude assigns work to all five → workers complete → Claude + Codex integrate + verify).

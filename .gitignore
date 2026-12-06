@@ -22,6 +22,7 @@ config/.backups/
 board.wakeup
 
 # External / reference repositories & vendor trees (excluded from agent-swarm-fusion repo)
+agent-board/
 kimi-code/
 .council-clones/
 OpenSwarm/

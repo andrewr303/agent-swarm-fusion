@@ -7,6 +7,7 @@ This is the map of the `agent-swarm-fusion` documentation. The repository ships 
 | Page | Read it to |
 | --- | --- |
 | [Getting started](GETTING_STARTED.md) | Install the plugin into Claude Code, Codex CLI or AndrewCode, verify it, and make a first offline run |
+| [Connect Swarmboard](VBOARD.md) | Set up peer communication and verify that a worker on another host can read and answer a handoff |
 | [Concepts](CONCEPTS.md) | Learn the vocabulary, how a task is routed, and the rules that keep a run honest |
 | [Modes and slash commands](MODES.md) | Find the command for a job; covers every file under `commands/` |
 | [Troubleshooting](TROUBLESHOOTING.md) | Match a symptom to a cause and a fix |
@@ -30,7 +31,7 @@ This is the map of the `agent-swarm-fusion` documentation. The repository ships 
 | [Coding teams](CODING_TEAMS.md) | The 16 native team forms, leadership styles and TeamSpec |
 | [Hive](HIVE.md) | The nested architect, captain and child swarm, its board and its spawn limits |
 | [MetaLoop](METALOOP.md) | The chief operator and board advisor coding loop |
-| [VBoard](VBOARD.md) | The Vercel-Board-compatible board: engines, CLI, HTTP server, MCP tools and conformance |
+| [VBoard compatibility reference](VBOARD_REFERENCE.md) | Existing Vercel-Board-compatible engines, CLI, HTTP server, MCP tools and conformance |
 | [Native coordination](COORDINATION.md) | HiveBoard, mailbox, task states and the `fusion-coordination` MCP server |
 | [Cockpit](COCKPIT.md) | The loopback web dashboard and the terminal snapshot |
 | [A complete run](EXAMPLE.md) | A captured panel run and the verdict it produced |

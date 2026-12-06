@@ -793,7 +793,10 @@ def design_prompt(task: str, live_roster: Any, constraints: Any) -> str:
     example["task"] = task
     example_json = json.dumps(example, indent=2)
 
-    return f"""You are Fusion's swarm architect (Fable 5.1 and/or Astra / gpt-6-astra).
+    return f"""You are Fusion's swarm architect. Keep the user's explicitly selected host model and effort.
+For automatically selected seats use the current provider roster. Choose premium architects, operators and
+captains, balanced workers, and economy seats for narrowly scoped data gathering. A model value of
+`auto` asks the Hive runtime to resolve that seat from its own provider catalog.
 Design a SwarmSpec for the task below. Reply with ONLY SwarmSpec JSON — no prose,
 no preamble. A markdown ```json fence is tolerated but not required.
 

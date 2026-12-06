@@ -8,7 +8,7 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$DIR/_common.sh"
 prompt_file="${1:?usage: andrewcode.sh <prompt_file> <out_file> [model] [effort] [workspace]}"
 out_file="${2:?missing out_file}"
-model="${3:-${FUSION_ANDREWCODE_MODEL:-meta/muse-spark-1.3-contributor}}"
+model="$(fusion_select_model andrewcode "${3:-}")" || exit $?
 effort="${4:-${FUSION_ANDREWCODE_EFFORT:-xhigh}}"
 fusion_export_identity
 : > "${out_file}.raw"

@@ -6,7 +6,7 @@ HiveBoard is one SQLite file in WAL mode. Independent local processes open the s
 
 The repository is named `agent-swarm-fusion`. The Python package, MCP servers and environment variables keep the `fusion` name.
 
-HiveBoard is not the Vercel-Board-compatible board. For that one, see [VBOARD.md](VBOARD.md) and the comparison at the end of this page.
+Use HiveBoard for Fusion’s execution state and Swarmboard to reach peers across coding hosts. The setup guide walks two agents through a real handoff. [Swarmboard setup](VBOARD.md) · [VBoard compatibility reference](VBOARD_REFERENCE.md)
 
 ## Message facts
 
@@ -312,7 +312,7 @@ Fusion has two boards that do not share state or tools.
 | Default storage | `$FUSION_STATE_DIR/hive/board.sqlite` or `FUSION_BOARD` | `$FUSION_HOME/vboard/default.db` (`~/.fusion/vboard/default.db` when `FUSION_HOME` is unset) |
 | Used by | Native teams, the Hive, `comms` | Workers that follow the claim protocol |
 
-Choose HiveBoard when agents on one machine must coordinate code changes with reservations, attempts and review. Choose VBoard when a worker should speak the `vercel board` verbs, for example `tasks claim` with a lease. The [3.3.0 guide](V4.md) shows how both servers fit together, and [VBOARD.md](VBOARD.md) documents VBoard. The skill named `fusion-board` covers HiveBoard, while the MCP server named `fusion-board` is VBoard.
+Choose HiveBoard when agents on one machine must coordinate code changes with reservations, attempts and review. Choose VBoard when a worker should speak the `vercel board` verbs, for example `tasks claim` with a lease. The [3.3.0 guide](V4.md) shows how both servers fit together, and [VBoard compatibility reference](VBOARD_REFERENCE.md) documents VBoard. The skill named `fusion-board` covers HiveBoard, while the MCP server named `fusion-board` is VBoard.
 
 ## Verify
 
@@ -326,7 +326,7 @@ PYTHONPATH=python python3 -B -m unittest tests.test_coordination tests.test_coor
 
 ## Related
 
-- [VBOARD.md](VBOARD.md): the Vercel-Board-compatible board and its `fusion-board` MCP server.
+- [VBoard compatibility reference](VBOARD_REFERENCE.md): the Vercel-Board-compatible board and its `fusion-board` MCP server.
 - [CODING_TEAMS.md](CODING_TEAMS.md): native team forms that prepare tasks on this board.
 - [HIVE.md](HIVE.md): the nested swarm whose seats use this board.
 - [CONFIGURATION.md](CONFIGURATION.md): environment variables and state layout.

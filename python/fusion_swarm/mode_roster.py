@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from . import adapter, config_store, modes_catalog
+from . import adapter, config_store, model_routing, modes_catalog
 
 
 def _global_model_key(provider: str) -> str:
@@ -52,9 +52,11 @@ def _resolve_field(provider: str, pattern: str, field: str, allow: set) -> dict:
         if val:
             return {"value": val, "source": eff.get("source"),
                     "override_key": override_key if has_override_key else None}
-    # last resort: adapter's baked model (effort has no universal baked default)
-    baked = adapter.PROVIDER_META.get(provider, {}).get("model") if field == "MODEL" else None
-    return {"value": baked, "source": "baked_default" if baked else "unset",
+    if field == "MODEL":
+        choice = model_routing.resolve(provider, mode=pattern, probe=False)
+        return {"value": choice.model or None, "source": choice.source,
+                "override_key": override_key if has_override_key else None}
+    return {"value": None, "source": "unset",
             "override_key": override_key if has_override_key else None}
 
 

@@ -14,8 +14,9 @@ from typing import Any
 
 from .board import HiveBoard
 from .mailbox import BoardError
-from .sidekick import LEADERSHIP_MODES, TaskBrief, scoped_path, strings, text, worker_prompt
+from .sidekick import LEADERSHIP_MODES, TaskBrief, scoped_path, strings, swarmboard_profiles, text, worker_prompt
 
+from .peers.policy import detect_host
 from .strategies import FORM_DETAILS, REGISTRY, options as strategy_options
 
 
@@ -190,6 +191,14 @@ def compile_spec(raw: Any, *, form: str | None = None, leadership: str | None = 
         elif strategy["communication"] == "ring-neighbors" and len(worker_ids) > 1:
             position = worker_ids.index(worker_id)
             peers[worker_id] += list(dict.fromkeys((worker_ids[(position - 1) % len(worker_ids)], worker_ids[(position + 1) % len(worker_ids)])))
+    if strategy["communication"] == "dependency-handoff":
+        for brief in briefs:
+            consumer = brief.assigned_to
+            for dependency in brief.dependencies:
+                producer = by_id[dependency].assigned_to
+                if producer != consumer and producer not in peers[consumer]:
+                    peers[consumer].append(producer)
+                    peers[producer].append(consumer)
     return {"pattern": "team", "run_id": run_id, "task": task, "workspace": workspace,
             "form": selected_form, "leadership": mode, "lead": lead.id, "strategy": strategy,
             "roster": [asdict(s) for s in seats], "allowed_models": allowed_models,
@@ -245,6 +254,10 @@ def prepare(plan: dict, board_path: str, *, allow_multi_run: bool = False) -> di
             if not allow_multi_run and board._other_run_ids_unlocked(run_id):
                 raise BoardError("board already belongs to a different team plan")
             marker = board._team_plan_marker_unlocked(run_id)
+            # Keep the address prefix with the run across terminal restarts and host detection changes.
+            stored_host = marker["value"].get("swarmboard_host") if marker["found"] else None
+            if stored_host is not None:
+                plan = {**plan, "swarmboard_host": stored_host}
             if marker["found"] and marker["value"] != plan:
                 # Additive metadata migrates old compiled forms without changing their jobs.
                 legacy = marker["value"]
@@ -252,6 +265,8 @@ def prepare(plan: dict, board_path: str, *, allow_multi_run: bool = False) -> di
                 old_jobs = [TaskBrief.from_dict(job).to_dict() for job in legacy.get("jobs", [])]
                 if not equivalent or old_jobs != plan["jobs"] or "strategy" in legacy:
                     raise BoardError("board already belongs to a different team plan")
+            if stored_host is None:
+                plan = {**plan, "swarmboard_host": detect_host()}
             if marker["found"]:
                 board._publish_team_plan_unlocked(plan["lead"], plan)
             if not marker["found"]:
@@ -270,10 +285,12 @@ def prepare(plan: dict, board_path: str, *, allow_multi_run: bool = False) -> di
               "jobs_state": {task_id: {"state": item["state"], "attempt": item["attempt"]}
                              for task_id, item in current.items()},
               "worker_packets": {}}
+    profiles = swarmboard_profiles(plan, board_path, plan["swarmboard_host"])
+    packet["swarmboard_profiles"] = profiles
     for job in plan["jobs"]:
         brief = TaskBrief.from_dict(job)
         packet["worker_packets"][brief.id] = worker_prompt(brief, lead_id=plan["lead"],
-            peers=plan["coordination_peers"][brief.assigned_to], board_path=packet["board_path"])
+            peers=plan["coordination_peers"][brief.assigned_to], board_path=packet["board_path"], profiles=profiles)
     return packet
 
 

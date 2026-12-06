@@ -128,9 +128,9 @@ class HiveWiringStatic(unittest.TestCase):
         self.assertIn("FUSION_ARCHITECT_PROVIDER", src)
         self.assertIn("${FUSION_ARCHITECT_PROVIDER:-fable}", src)
         self.assertIn("FUSION_ARCHITECT_MODEL", src)
-        self.assertIn("${FUSION_ARCHITECT_MODEL:-fable-5.1}", src)
+        self.assertIn('# export FUSION_ARCHITECT_MODEL=""', src)
         self.assertIn("FUSION_ASTRA_MODEL", src)
-        self.assertIn("${FUSION_ASTRA_MODEL:-gpt-6-astra}", src)
+        self.assertIn('# export FUSION_ASTRA_MODEL=""', src)
         self.assertRegex(src, r"(?i)nested workers are always real AndrewCode")
 
     def test_andrewcode_adapter_refuses_unenforced_snapshot_controls(self):

@@ -98,8 +98,8 @@ TOOLS = [
          ["agent_id", "run_id", "state", "native_handle", "model", "expected_version"]),
     tool("create_run", "Persist a prepared team's execution bounds and actual selected-host capabilities; never invokes a provider.",
          {"agent_id": S, "run_id": S, "host": S, "capabilities": O, "bounds": O}, ["agent_id", "run_id", "host", "capabilities"]),
-    tool("dispatch_actions", "Persist eligible native dispatch requests before host calls. Dependencies require accepted artifacts.",
-         {"agent_id": S, "run_id": S}, ["agent_id", "run_id"]),
+    tool("dispatch_actions", "Persist eligible native dispatch requests. Attach tasks and profiles from the configured Swarmboard unless swarmboard=false. Dependencies require accepted artifacts.",
+         {"agent_id": S, "run_id": S, "swarmboard": {"type": "boolean"}}, ["agent_id", "run_id"]),
     tool("claim_dispatch", "Claim a dispatch once; new_claim=false means do not launch again.",
          {"agent_id": S, "ticket_id": S, "owner": S}, ["agent_id", "ticket_id", "owner"]),
     tool("observe_runtime", "Record actual handle/model/state with ownership and version fencing; does not accept an artifact.",
@@ -227,6 +227,8 @@ class CoordinationServer:
                 raise BoardError("tool actor differs from this process's bound agent")
         if name == "receipts" and "agent_id" not in arguments and self.agent_id:
             arguments["agent_id"] = self.agent_id
+        if name == "dispatch_actions":
+            arguments.setdefault("swarmboard", True)
         return getattr(self._board(db), name)(**arguments)
 
     def handle(self, request: Any) -> dict | None:

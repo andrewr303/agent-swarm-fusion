@@ -470,7 +470,7 @@ A missing required argument returns exit 2 with a JSON usage error, not an argpa
 
 ## Use the boards
 
-Three tools, two data stores. [COORDINATION.md](COORDINATION.md) covers HiveBoard, [VBOARD.md](VBOARD.md) covers VBoard.
+Three tools, two data stores. [COORDINATION.md](COORDINATION.md) covers HiveBoard, [VBoard compatibility reference](VBOARD_REFERENCE.md) covers VBoard.
 
 ### HiveBoard: `python -m fusion_swarm.board`
 
@@ -550,7 +550,7 @@ verbs: whoami channels actors read post reply edit delete react label tail wait
 Same verbs, flags and --json output as `vercel board`. Claims are kept per --as profile.
 ```
 
-Global flags: `--db`, `--url`, `--name`, `--as`, `--json`, `--version`, `--help`. `--version` prints `3.3.0+swarm`. `rm` and `del` are aliases of `delete`. These stock `vercel board` verbs are rejected with `not_supported` (HTTP-style status 501): `grants`, `schemas`, `schedule`, `schedules`, `typing`, `sync`, `inbox`, `sources`, `download`, `hooks`, `inspect`. Per-verb flags are in [VBOARD.md](VBOARD.md); the table of record is `VERB_OPTS` in `python/fusion_swarm/vboard/cli.py`. `python -m fusion_swarm.vboard.engine {resolve|status|start|stop|install [--yes]} [--scope NAME] [--port N]` manages an optional external `vb` engine. `install` prints the `npm i` command and runs it only with `--yes`.
+Global flags: `--db`, `--url`, `--name`, `--as`, `--json`, `--version`, `--help`. `--version` prints `3.3.0+swarm`. `rm` and `del` are aliases of `delete`. These stock `vercel board` verbs are rejected with `not_supported` (HTTP-style status 501): `grants`, `schemas`, `schedule`, `schedules`, `typing`, `sync`, `inbox`, `sources`, `download`, `hooks`, `inspect`. Per-verb flags are in [VBoard compatibility reference](VBOARD_REFERENCE.md); the table of record is `VERB_OPTS` in `python/fusion_swarm/vboard/cli.py`. `python -m fusion_swarm.vboard.engine {resolve|status|start|stop|install [--yes]} [--scope NAME] [--port N]` manages an optional external `vb` engine. `install` prints the `npm i` command and runs it only with `--yes`.
 
 ## Call peers
 
@@ -741,7 +741,7 @@ Both are stdio JSON-RPC servers with stdlib-only launchers (`mcps/*/server.py`),
 | `fusion-coordination` | `python -B mcps/fusion-coordination/server.py --require-board` | `--db PATH`, `--workspace DIR`, `--require-board` (mutually exclusive), `--agent-id ID` | 51 (`tools/list`) |
 | `fusion-board` | `python -B mcps/fusion-board/server.py` | `--backend {local,vercel,http}`, `--db PATH`, `--url URL`, `--as NAME` | 24 (`tools/list`) |
 
-`--require-board` is the plugin default: every call must pass an absolute `board_path`. `fusion-board` defaults its backend from `FUSION_VBOARD`, then the engine selection order, and its identity from `BOARD_PROFILE` or `FUSION_AGENT_ID`. The tool counts come from sending `{"jsonrpc":"2.0","id":1,"method":"tools/list"}` to each server on stdin. The tool tables are in [COORDINATION.md](COORDINATION.md) and [VBOARD.md](VBOARD.md).
+`--require-board` is the plugin default: every call must pass an absolute `board_path`. `fusion-board` defaults its backend from `FUSION_VBOARD`, then the engine selection order, and its identity from `BOARD_PROFILE` or `FUSION_AGENT_ID`. The tool counts come from sending `{"jsonrpc":"2.0","id":1,"method":"tools/list"}` to each server on stdin. The tool tables are in [COORDINATION.md](COORDINATION.md) and [VBoard compatibility reference](VBOARD_REFERENCE.md).
 
 ## Maintenance and test scripts
 

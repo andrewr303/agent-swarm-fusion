@@ -38,6 +38,7 @@ from types import SimpleNamespace
 from typing import Any, Callable, Mapping, Optional
 
 from .andrewcode_cli import ENTRY as DEFAULT_ANDREWCODE
+from .formation_board import coordinated_provider
 
 FUSION_ROOT = Path(__file__).resolve().parents[2]          # .../fusion
 PYTHON_ROOT = Path(__file__).resolve().parents[1]          # .../fusion/python
@@ -470,9 +471,14 @@ def build_argv(
     """
     if not prompt_file:
         raise SpawnError("a UTF-8 prompt_file is required for AndrewCode dispatch")
-    from .andrewcode_cli import DEFAULT_MODEL
+    if not model or model.lower() == "auto":
+        from . import model_routing
+        choice = model_routing.resolve("andrewcode", role="worker", model=model)
+        if not choice.model:
+            raise SpawnError(f"AndrewCode worker: {choice.source}; provide an exact model")
+        model = choice.model
     return _build_direct_argv(binary or _andrewcode_binary(), prompt_file,
-                              model or DEFAULT_MODEL, effort)
+                              model, effort)
 
 
 # --- public spawn API --------------------------------------------------------
@@ -528,7 +534,9 @@ def spawn_andrewcode(
         result = SimpleNamespace(pid=0, returncode=124, timed_out=True, absent=False)
     except FileNotFoundError:
         result = SimpleNamespace(pid=0, returncode=127, timed_out=False, absent=True)
-    return _handle_from_result(identity, out_path, log_path, result)
+    handle = _handle_from_result(identity, out_path, log_path, result)
+    handle.model = argv[argv.index("-m") + 1]
+    return handle
 
 
 def spawn_via_adapter(
@@ -709,6 +717,7 @@ def _read_meta(path: str) -> dict:
         return {}
 
 
+@coordinated_provider
 def run_provider(
     provider: str,
     prompt: str,
@@ -760,7 +769,7 @@ def run_provider(
         log_file = os.path.join(work, "dispatch.log")
         Path(prompt_file).write_text(prompt, encoding="utf-8")
         argv = [_find_bash(), _fs(sh), "dispatch", provider, _fs(prompt_file), _fs(out_file),
-                model or "", effort or "", _fs(cwd) if cwd else ""]
+                model or "", effort or "", _fs(cwd) if cwd else "", role, mode or ""]
         unregister: Callable[[], None] = lambda: None
         rc = 1
         status = "error"

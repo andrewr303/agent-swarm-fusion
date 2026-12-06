@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Interactive model selector for Fusion UltraSwarm.
 
-The script uses only the Python standard library. It tries local CLI discovery
-first, falls back to known defaults, then writes the user's selections and task
-brief to ~/.fusion/ultraswarm/last_selection.json and .env.
+The script uses only the Python standard library. It discovers current models
+from the local CLIs and writes the selections and task brief to the Fusion
+state directory.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shlex
 import sys
 import time
 from pathlib import Path
@@ -18,48 +19,24 @@ from pathlib import Path
 # Live discovery is delegated to the shared fusion_swarm.discovery module
 # (python/fusion_swarm/discovery.py), which generalizes this script's
 # original probe ladder (models --json -> models -> --list-models -> --help
-# parse -> curated fallback) to all six Fusion providers, adds a persisted
+# parse -> curated fallback) to Fusion providers, adds a persisted
 # cache, and Windows-safe subprocess handling. This keeps exactly one
 # implementation of "what models does this CLI actually have right now".
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "python"))
-from fusion_swarm import discovery as _discovery  # noqa: E402
+from fusion_swarm import discovery as _discovery, model_routing  # noqa: E402
 
 
 STATE = Path(os.environ.get("FUSION_STATE_DIR", str(Path.home() / ".fusion"))) / "ultraswarm"
 
-# User-preferred easy defaults for Fusion UltraSwarm
-OPENCODE_DEFAULT = "opencode-go/glm-5.2"
-COPILOT_DEFAULT = "gemini-3.5-flash"
-
-OPENCODE_FALLBACKS = [
-    OPENCODE_DEFAULT,
-    "opencode-go/deepseek-v4-pro",
-    "opencode-go/deepseek-v4-flash",
-    "opencode-go/kimi-k2.6",
-    "opencode-go/minimax-m3",
-]
-
-COPILOT_FALLBACKS = [
-    COPILOT_DEFAULT,
-]
-
-
 def discover(provider: str) -> tuple[list[str], str]:
-    """Live-discover models for `provider` (opencode or copilot), delegating
-    to the shared fusion_swarm.discovery module. Preserves this script's
-    original (models, source) return shape and curated-fallback lists so
-    every caller below (choose(), resolve_choice(), --discover) is unchanged."""
-    fallbacks = OPENCODE_FALLBACKS if provider == "opencode" else COPILOT_FALLBACKS
     result = _discovery.discover(provider)
-    models = result.get("models") or fallbacks
-    status = result.get("status")
     source = result.get("source", "")
-    if status == "live":
-        return models, source
-    # missing/degraded: the shared module already falls back to its own
-    # curated list, but this script's fallback list is the one documented
-    # here (kept in sync manually — both are the Fusion-curated defaults).
-    return fallbacks, source or f"{provider} discovery inconclusive; showing Fusion defaults"
+    models = result.get("models", []) if result.get("dispatchable") else []
+    return models, source
+
+
+def default_choice(provider: str) -> str:
+    return model_routing.resolve(provider, role="reviewer", mode="ultraswarm").model
 
 
 def choose(label: str, models: list[str], source: str) -> str:
@@ -69,14 +46,11 @@ def choose(label: str, models: list[str], source: str) -> str:
     for i, model in enumerate(models, 1):
         print(f"{i:>2}. {model}")
     while True:
-        raw = input(f"Select {label} model [1-{len(models)}]: ").strip()
+        raw = input(f"Select {label} model by number, exact id, or default: ").strip()
         try:
-            idx = int(raw)
-            if 1 <= idx <= len(models):
-                return models[idx - 1]
-        except Exception:
-            pass
-        print("Enter a number from the list.")
+            return resolve_choice(label, models, raw)
+        except ValueError as exc:
+            print(exc)
 
 
 def write_outputs(opencode_model: str, copilot_model: str, task: str) -> Path:
@@ -85,8 +59,8 @@ def write_outputs(opencode_model: str, copilot_model: str, task: str) -> Path:
         "created_at": int(time.time()),
         "agents": {
             "codex_host": {"model": "codex-host", "role": "orchestrator"},
-            "codex_cli": {"model": "gpt-5.5", "effort": "xhigh", "optional": True},
-            "grok": {"model": "grok build", "effort": "high"},
+            "codex_cli": {"model": "auto", "role": "reviewer", "optional": True},
+            "grok": {"model": "auto", "role": "reviewer"},
             "opencode": {"model": opencode_model, "variant": "high"},
             "copilot": {"model": copilot_model},
         },
@@ -100,11 +74,11 @@ def write_outputs(opencode_model: str, copilot_model: str, task: str) -> Path:
     env.write_text(
         "\n".join(
             [
-                f'export FUSION_OPENCODE_MODEL="{opencode_model}"',
+                f"export FUSION_OPENCODE_MODEL={shlex.quote(opencode_model)}",
                 'export FUSION_OPENCODE_VARIANT="high"',
-                f'export FUSION_COPILOT_MODEL="{copilot_model}"',
-                f'export FUSION_ULTRASWARM_SELECTION="{sel}"',
-                f'export FUSION_ULTRASWARM_TASK_FILE="{task_file}"',
+                f"export FUSION_COPILOT_MODEL={shlex.quote(copilot_model)}",
+                f"export FUSION_ULTRASWARM_SELECTION={shlex.quote(str(sel))}",
+                f"export FUSION_ULTRASWARM_TASK_FILE={shlex.quote(str(task_file))}",
                 "",
             ]
         ),
@@ -121,42 +95,26 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--copilot", help="Copilot model id or 1-based index or 'default'")
     p.add_argument("--task", help="Task/project description (skips prompt)")
     p.add_argument("--discover", action="store_true",
-                   help="Only print discovered/fallback lists (JSON) and exit. No prompts, no writes.")
+                   help="Print provider catalogs and automatic choices as JSON. No selection files.")
     p.add_argument("--non-interactive", action="store_true",
                    help="Force non-interactive mode (errors if required values missing).")
     return p.parse_args()
 
 
-def resolve_choice(label: str, models: list[str], raw: str | None, default_idx: int = 0) -> str:
-    if not raw:
-        raw = "default"
-    raw = raw.strip().lower()
-
-    # "default" (user request) always means the curated easy default, not whatever
-    # is first in the live discovery list.
-    if raw in ("default", "d", ""):
-        if label.lower().startswith("opencode"):
-            return OPENCODE_DEFAULT
-        return COPILOT_DEFAULT
-
-    # 1-based index into whatever list we are showing
-    try:
-        idx = int(raw)
-        if 1 <= idx <= len(models):
-            return models[idx - 1]
-    except Exception:
-        pass
-
-    # Exact / substring match against discovered list
-    for m in models:
-        if raw == m.lower() or raw in m.lower():
-            return m
-
-    # Final fallback
-    print(f"[ultraswarm] Could not match {label} choice '{raw}', using curated default")
-    if label.lower().startswith("opencode"):
-        return OPENCODE_DEFAULT
-    return COPILOT_DEFAULT
+def resolve_choice(label: str, models: list[str], raw: str | None) -> str:
+    raw = (raw or "default").strip()
+    provider = label.lower()
+    if raw.lower() in ("default", "d", ""):
+        model = default_choice(provider)
+        if not model:
+            raise ValueError(f"{label} has no verified automatic choice. Enter an exact model id.")
+        return model
+    if raw.isdigit():
+        index = int(raw)
+        if not 1 <= index <= len(models):
+            raise ValueError(f"{label} model number is out of range.")
+        return models[index - 1]
+    return next((model for model in models if model.casefold() == raw.casefold()), raw)
 
 
 def main() -> int:
@@ -170,14 +128,14 @@ def main() -> int:
             "opencode": {"models": oce, "source": oce_src},
             "copilot": {"models": cop, "source": cop_src},
             "defaults": {
-                "opencode": OPENCODE_DEFAULT,
-                "copilot": COPILOT_DEFAULT,
+                "opencode": default_choice("opencode") or None,
+                "copilot": default_choice("copilot") or None,
             }
         }, indent=2))
         return 0
 
     print("Fusion UltraSwarm setup")
-    print("Fixed agents: codex-host=judge, optional codex seat=AndrewCode OAuth alias (restricted legacy dispatch blocked), grok=grok build high.")
+    print("Fixed agents: codex-host=judge, optional codex seat=AndrewCode OAuth alias (restricted legacy dispatch blocked), grok uses its current provider catalog.")
 
     opencode_models, opencode_source = discover("opencode")
     copilot_models, copilot_source = discover("copilot")
@@ -185,8 +143,12 @@ def main() -> int:
     non_interactive = args.non_interactive or bool(args.opencode or args.copilot or args.task)
 
     if non_interactive:
-        opencode_model = resolve_choice("OpenCode", opencode_models, args.opencode, 0)  # 0 = glm-5.2
-        copilot_model = resolve_choice("Copilot", copilot_models, args.copilot, 0)      # 0 = gemini-3.5-flash
+        try:
+            opencode_model = resolve_choice("OpenCode", opencode_models, args.opencode)
+            copilot_model = resolve_choice("Copilot", copilot_models, args.copilot)
+        except ValueError as exc:
+            print(f"[ultraswarm] {exc}", file=sys.stderr)
+            return 2
         task = (args.task or "").strip()
         if not task:
             print("[ultraswarm] --task is required in non-interactive mode", file=sys.stderr)

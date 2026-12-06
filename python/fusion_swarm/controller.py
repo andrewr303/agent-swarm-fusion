@@ -9,9 +9,10 @@ from .mailbox import BoardError
 
 
 class ExecutionController:
-    def __init__(self, board, runtime, *, agent_id: str, run_id: str, owner: str):
+    def __init__(self, board, runtime, *, agent_id: str, run_id: str, owner: str, swarmboard: bool = False):
         self.board, self.runtime = board, runtime
         self.agent_id, self.run_id, self.owner = agent_id, run_id, owner
+        self.swarmboard = swarmboard
 
     def start(self, bounds: dict | None = None) -> dict:
         capabilities = self.runtime.capabilities()
@@ -22,7 +23,7 @@ class ExecutionController:
 
     def dispatch_ready(self) -> list[dict]:
         outcomes = []
-        for packet in self.board.dispatch_actions(self.agent_id, self.run_id):
+        for packet in self.board.dispatch_actions(self.agent_id, self.run_id, swarmboard=self.swarmboard):
             claimed = self.board.claim_dispatch(self.agent_id, packet["ticket_id"], self.owner)
             if not claimed["new_claim"]:
                 continue

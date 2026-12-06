@@ -284,7 +284,7 @@ Peer transports and policy are in [PEERS.md](PEERS.md).
 | [`vboard/mcp.py`](../python/fusion_swarm/vboard/mcp.py) | The `fusion-board` stdio MCP server (24 tools), one port per identity |
 | [`vboard/conformance.py`](../python/fusion_swarm/vboard/conformance.py) | Portable conformance suite for any `BoardPort` |
 
-Board engines, CLI and tools are in [VBOARD.md](VBOARD.md).
+Board engines, CLI and tools are in [VBoard compatibility reference](VBOARD_REFERENCE.md).
 
 ## Data flows
 
@@ -402,7 +402,7 @@ sequenceDiagram
 
 A real scratch session confirmed the visible parts. `tasks create work/demo "write the haiku"` returned a task with label `board.task: ready`. `tasks claim --ready work/demo --as worker-1` returned the same task as `claimed`, and the cache directory then held one file. `tasks complete 3 "haiku written" --as worker-1` returned `outcome: completed` and removed the cache file. The same `complete` call as `--as worker-2` returned `reason: claim_not_held`.
 
-**HiveBoard mail uses a different lease.** `MailboxMixin.claim` leases pending or expired deliveries to one consumer (default lease 60 s), increments `attempts` and issues a `lease_token`. `ack` and `nack` require that token, so a late consumer is fenced out. A delivery that reaches its attempt budget becomes `dead` instead of being leased again. The default budget is 8 (`FUSION_MAIL_MAX_ATTEMPTS`). Both flows are compared in [COORDINATION.md](COORDINATION.md) and [VBOARD.md](VBOARD.md).
+**HiveBoard mail uses a different lease.** `MailboxMixin.claim` leases pending or expired deliveries to one consumer (default lease 60 s), increments `attempts` and issues a `lease_token`. `ack` and `nack` require that token, so a late consumer is fenced out. A delivery that reaches its attempt budget becomes `dead` instead of being leased again. The default budget is 8 (`FUSION_MAIL_MAX_ATTEMPTS`). Both flows are compared in [COORDINATION.md](COORDINATION.md) and [VBoard compatibility reference](VBOARD_REFERENCE.md).
 
 ## Board implementations
 
@@ -486,6 +486,6 @@ Two directory roots, both defaulting to `~/.fusion`, are read by different code.
 - [CONCEPTS.md](CONCEPTS.md): vocabulary, routing and the honesty invariants
 - [MODES.md](MODES.md): the command catalog
 - [FORMS.md](FORMS.md): runtime forms, budgets, journal and salvage
-- [COORDINATION.md](COORDINATION.md) and [VBOARD.md](VBOARD.md): the two boards
+- [COORDINATION.md](COORDINATION.md) and [VBoard compatibility reference](VBOARD_REFERENCE.md): the two boards
 - [PEERS.md](PEERS.md): providers, transports and the Codex policy
 - [V4.md](V4.md): the 3.3.0 guide

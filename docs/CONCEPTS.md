@@ -243,7 +243,7 @@ agents: 12  posts_seeded: 3
 talk on the board: python -m fusion_swarm.board --db <state>/hive/hive-07e208a104/board.sqlite poll --agent arch
 ```
 
-The run id is random and the board path was shortened to `<state>`. Two boards exist, HiveBoard and VBoard, and they are not interchangeable. [COORDINATION.md](COORDINATION.md) covers HiveBoard and [VBOARD.md](VBOARD.md) covers VBoard.
+The run id is random and the board path was shortened to `<state>`. Two boards exist, HiveBoard and VBoard, and they are not interchangeable. [COORDINATION.md](COORDINATION.md) covers HiveBoard and [VBoard compatibility reference](VBOARD_REFERENCE.md) covers VBoard.
 
 ## Anatomy of a run
 

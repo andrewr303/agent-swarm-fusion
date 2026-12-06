@@ -87,7 +87,7 @@ These are the "native team forms". They are separate from the 10 executable runt
 | `fusion-board-protocol` | Short worker protocol for leased tasks: unique `FUSION_AGENT_ID`, claim, renew at one-third of the lease, idempotency keys, cursor waits, stop on `claim_lost`. Applies to `fusion-board` MCP, `python3 -m fusion_swarm.vboard`, `vercel board` and `fusion-coordination`. | `vboard` | none |
 | `fusion-metaloop` | MetaLoop: a strategic planner, a GPT chief operator and AndrewCode workers with deterministic gates that outrank model opinion. Uses the Hive Board when `FUSION_BOARD` is set. | `metaloop` | none |
 
-See [HIVE.md](HIVE.md) and [METALOOP.md](METALOOP.md) for the engines, [VBOARD.md](VBOARD.md) and [COORDINATION.md](COORDINATION.md) for the two boards.
+See [HIVE.md](HIVE.md) and [METALOOP.md](METALOOP.md) for the engines, [VBoard compatibility reference](VBOARD_REFERENCE.md) and [COORDINATION.md](COORDINATION.md) for the two boards.
 
 ### Advanced swarm topologies and graphs
 

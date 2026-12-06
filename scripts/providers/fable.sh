@@ -23,7 +23,7 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 prompt_file="${1:?usage: fable.sh <prompt_file> <out_file> [model] [effort]}"
 out_file="${2:?missing out_file}"
-model="${3:-${FUSION_FABLE_MODEL:-fable-5.1}}"
+model="$(fusion_select_model fable "${3:-}")" || exit $?
 effort="${4:-${FUSION_FABLE_EFFORT:-xhigh}}"
 timeout_s="${FUSION_FABLE_TIMEOUT:-900}"
 

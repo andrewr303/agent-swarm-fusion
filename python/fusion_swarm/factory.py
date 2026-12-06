@@ -9,14 +9,14 @@ from .designer import AgentSeat, CaptainSpec, SwarmSpec
 PHASES: tuple[str, ...] = ("discover", "define", "develop", "deliver")
 
 # Default seats. Captains may be any live CLI; children are always andrewcode.
-_ARCHITECT = AgentSeat(provider="fable", model="fable-5.1")
-_OPERATOR = AgentSeat(provider="codex", model="gpt-6-astra")
+_ARCHITECT = AgentSeat(provider="fable", model="auto")
+_OPERATOR = AgentSeat(provider="codex", model="in-context")
 
-_CAPTAIN_SEATS: tuple[tuple[str, str, str], ...] = (
-    ("discover", "grok", "grok-4.5"),
-    ("define", "copilot", "gemini-3.5-flash"),
-    ("develop", "opencode", "glm-5.3"),
-    ("deliver", "andrewcode", "muse-spark-1.3"),
+_CAPTAIN_SEATS: tuple[tuple[str, str], ...] = (
+    ("discover", "grok"),
+    ("define", "copilot"),
+    ("develop", "opencode"),
+    ("deliver", "andrewcode"),
 )
 
 CHILDREN_PER_CAPTAIN = 2
@@ -38,11 +38,11 @@ def factory_captains(*, spawn: int = CHILDREN_PER_CAPTAIN) -> list[CaptainSpec]:
         CaptainSpec(
             id=ident,
             provider=provider,
-            model=model,
+            model="auto",
             spawn=spawn,
             spawn_via="andrewcode",
         )
-        for ident, provider, model in _CAPTAIN_SEATS
+        for ident, provider in _CAPTAIN_SEATS
     ]
 
 

@@ -21,7 +21,7 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 prompt_file="${1:?usage: agy.sh <prompt_file> <out_file> [model]}"
 out_file="${2:?missing out_file}"
-model="${3:-${FUSION_AGY_MODEL:-Gemini 3.1 Pro (High)}}"
+model="$(fusion_select_model agy "${3:-}")" || exit $?
 timeout_s="${FUSION_AGY_TIMEOUT:-600}"
 
 command -v agy >/dev/null 2>&1 || { echo "[fusion] agy (Antigravity CLI) not installed" >&2; exit 127; }

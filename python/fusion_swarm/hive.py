@@ -26,37 +26,33 @@ from pathlib import Path
 from typing import Any, Optional
 
 from .board import HiveBoard
+from .formation_board import FormationBoard, FormationSeat
 from .identities import AgentIdentity, SpawnLimits, child, new_id
+from . import model_routing
 
-# Default nested-hive example from the skill: muse-spark-1.3 + glm-5.3, each
-# with 4 AndrewCode children. Extra captains (if requested) fill from this
-# live-CLI catalog. Children are ALWAYS andrewcode identities even when the
-# captain is opencode/glm.
-# Nested workers are always AndrewCode processes. Captains that are not
-# andrewcode keep their own model; their children run the worker model.
-DEFAULT_CHILD_MODEL = os.environ.get(
-    "FUSION_ANDREWCODE_MODEL", "meta/muse-spark-1.3-contributor"
-)
+# Preview slots are automatic. Live worker seats resolve against the
+# corresponding harness before any jobs are started.
+DEFAULT_CHILD_MODEL = "auto"
 
 DEFAULT_CAPTAIN_CATALOG = (
-    {"id": "muse", "provider": "andrewcode", "model": "muse-spark-1.3",
+    {"id": "muse", "provider": "andrewcode", "model": "auto",
      "spawn": 4, "spawn_via": "andrewcode"},
-    {"id": "glm", "provider": "opencode", "model": "glm-5.3",
+    {"id": "glm", "provider": "opencode", "model": "auto",
      "spawn": 4, "spawn_via": "andrewcode"},
-    {"id": "grok", "provider": "grok", "model": "grok-4.5",
+    {"id": "grok", "provider": "grok", "model": "auto",
      "spawn": 4, "spawn_via": "andrewcode"},
-    {"id": "copilot", "provider": "copilot", "model": "gemini-3.5-flash",
+    {"id": "copilot", "provider": "copilot", "model": "auto",
      "spawn": 4, "spawn_via": "andrewcode"},
-    {"id": "kimi", "provider": "kimi", "model": "azure/kimi-k3",
+    {"id": "kimi", "provider": "kimi", "model": "auto",
      "spawn": 4, "spawn_via": "andrewcode"},
-    {"id": "codex", "provider": "codex", "model": "gpt-6-astra",
+    {"id": "codex", "provider": "codex", "model": "auto",
      "spawn": 4, "spawn_via": "andrewcode"},
 )
 
 ARCHITECT_SEATS = {
-    "fable": {"provider": "fable", "model": "fable-5.1"},
-    "astra": {"provider": "codex", "model": "gpt-6-astra"},
-    "codex": {"provider": "codex", "model": "gpt-6-astra"},
+    "fable": {"provider": "fable", "model": "auto"},
+    "astra": {"provider": "codex", "model": "auto"},
+    "codex": {"provider": "codex", "model": "auto"},
 }
 
 # Alias tokens the CLI / skill use for captains.
@@ -137,7 +133,10 @@ def _architect_seat(architect: str) -> dict[str, str]:
         raise HiveError(
             f"unknown architect {architect!r}; expected one of {sorted(ARCHITECT_SEATS)}"
         )
-    return dict(ARCHITECT_SEATS[key])
+    seat = dict(ARCHITECT_SEATS[key])
+    setting = "FUSION_ARCHITECT_MODEL" if key == "fable" else "FUSION_ASTRA_MODEL"
+    seat["model"] = os.environ.get(setting) or seat["model"]
+    return seat
 
 
 def _catalog_by_id() -> dict[str, dict[str, Any]]:
@@ -159,7 +158,7 @@ def _resolve_captain_token(token: str) -> dict[str, Any]:
     return {
         "id": alias,
         "provider": raw,
-        "model": raw,
+        "model": "auto",
         "spawn": 4,
         "spawn_via": "andrewcode",
     }
@@ -185,7 +184,7 @@ def _parse_captains_arg(captains: Any) -> list[dict[str, Any]]:
                 if "id" not in rec or not rec["id"]:
                     raise HiveError("captain dict needs an id")
                 rec.setdefault("provider", rec["id"])
-                rec.setdefault("model", rec.get("provider", rec["id"]))
+                rec.setdefault("model", "auto")
                 rec.setdefault("spawn", 4)
                 rec.setdefault("spawn_via", "andrewcode")
                 out.append(rec)
@@ -196,7 +195,7 @@ def _parse_captains_arg(captains: Any) -> list[dict[str, Any]]:
                 if "id" not in rec or not rec["id"]:
                     raise HiveError("captain dict needs an id")
                 rec.setdefault("provider", rec["id"])
-                rec.setdefault("model", rec.get("provider", rec["id"]))
+                rec.setdefault("model", "auto")
                 rec.setdefault("spawn", 4)
                 rec.setdefault("spawn_via", "andrewcode")
                 out.append(rec)
@@ -381,6 +380,8 @@ def _maybe_spawn(
     timeout: Optional[int],
     spawn_via: str,
     run_id: str,
+    formation_board: FormationBoard | None = None,
+    seat: FormationSeat | None = None,
 ) -> Optional[dict[str, Any]]:
     """Live spawn only when not dry_run. Missing spawn.py is a hard fail on
     the live path (never silently skip a real dispatch). Dry-run never
@@ -395,21 +396,30 @@ def _maybe_spawn(
             "(dry_run=False); it is missing"
         )
     extra_env = {"FUSION_SWARM_ID": run_id}
+    if formation_board and seat:
+        formation_board.claim(seat)
+        extra_env["SWARMBOARD_AGENT"] = seat.profile
     via = (spawn_via or "andrewcode").strip().lower()
-    if via in ("andrewcode", "muse", ""):
-        handle = spawn_mod.spawn_andrewcode(
-            identity, prompt, board_path, workdir,
-            extra_env=extra_env, timeout=timeout,
-            fusion_pythonpath=_pythonpath(),
-            swarm_id=run_id,
-        )
-    else:
-        handle = spawn_mod.spawn_via_adapter(
-            via, identity, prompt, board_path,
-            workdir=workdir, extra_env=extra_env, timeout=timeout,
-            fusion_pythonpath=_pythonpath(),
-            swarm_id=run_id,
-        )
+    status = "error"
+    try:
+        if via in ("andrewcode", "muse", ""):
+            handle = spawn_mod.spawn_andrewcode(
+                identity, prompt, board_path, workdir,
+                extra_env=extra_env, timeout=timeout,
+                fusion_pythonpath=_pythonpath(),
+                swarm_id=run_id,
+            )
+        else:
+            handle = spawn_mod.spawn_via_adapter(
+                via, identity, prompt, board_path,
+                workdir=workdir, extra_env=extra_env, timeout=timeout,
+                fusion_pythonpath=_pythonpath(),
+                swarm_id=run_id,
+            )
+        status = handle.get("status", "error") if isinstance(handle, dict) else getattr(handle, "status", "error")
+    finally:
+        if formation_board and seat:
+            formation_board.settle(seat, status)
     if hasattr(handle, "__dict__"):
         return {
             k: getattr(handle, k)
@@ -577,6 +587,28 @@ def run(
         if errs:
             raise HiveError("invalid SwarmSpec: " + "; ".join(errs))
 
+    mode = "factory" if _spec_field(spec, "name") == "factory" else "hive"
+    model_choices = {}
+
+    def choose_seat(provider: str, model: str, role: str, *, required: bool = True) -> str:
+        key = (provider, model, role)
+        if key not in model_choices:
+            model_choices[key] = model_routing.resolve(provider, model=model, role=role, mode=mode,
+                                                       probe=required and not dry_run)
+        choice = model_choices[key]
+        if not choice.model and required and not dry_run:
+            raise HiveError(f"{provider} {role}: {choice.source}. Set an exact model in the swarm spec or provider configuration.")
+        return choice.model or "auto"
+
+    seat["model"] = choose_seat(seat["provider"], seat["model"], "architect", required=False)
+    for rec in captain_recs:
+        model = rec.get("model") or "auto"
+        rec["child_model"] = model if rec["provider"] == "andrewcode" else DEFAULT_CHILD_MODEL
+        role = "collector" if mode == "factory" and rec["id"] == "discover" else "captain"
+        rec["model"] = choose_seat(rec["provider"], model, role)
+    child_models = {rec["id"]: choose_seat("andrewcode", rec["child_model"], "worker")
+                    for rec in captain_recs if int(rec.get("spawn") or 0)}
+
     run_id = f"hive-{uuid.uuid4().hex[:10]}"
     root = _state_root(state_dir)
     hive_dir = root / "hive" / run_id
@@ -611,6 +643,8 @@ def run(
         op_model = getattr(spec_op, "model", None) or op_model
     elif isinstance(spec_op, str) and spec_op.strip():
         op_provider = spec_op.strip()
+    if op_model != "in-context":
+        op_model = choose_seat(op_provider, op_model, "operator", required=False)
     op_ident = AgentIdentity(
         id=operator_id,
         display_name="Operator",
@@ -630,6 +664,8 @@ def run(
     captain_idents: list[AgentIdentity] = []
     child_idents: list[AgentIdentity] = []
     children_by_captain: dict[str, list[str]] = {}
+    formation_board = None
+    coordination_seats: dict[str, FormationSeat] = {}
 
     with HiveBoard(board_path) as board:
         _register_identity(board, arch_ident)
@@ -689,14 +725,7 @@ def run(
                         f"cannot spawn child of {cap_ident.id}: {reason}"
                     )
                 kid_id = f"{cap_ident.id}-{i + 1}"
-                # Nested workers are AndrewCode processes. Only an andrewcode
-                # captain passes its own model through as -m; otherwise the
-                # child runs FUSION_ANDREWCODE_MODEL (muse), never glm/grok.
-                kid_model = (
-                    cap_ident.model
-                    if cap_ident.provider == "andrewcode"
-                    else DEFAULT_CHILD_MODEL
-                )
+                kid_model = child_models[rec["id"]]
                 kid = child(
                     cap_ident,
                     id=kid_id,
@@ -749,6 +778,28 @@ def run(
         posts_seeded.append(howto_post)
 
         if not dry_run:
+            if _import_spawn() is None:
+                raise HiveError("fusion_swarm.spawn is required for a live hive run")
+            # Blind task phases keep their information on the native HiveBoard.
+            if _spec_field(spec, "board", True) and communication in {"open", "lineage"}:
+                formation_board = FormationBoard.open("hive", run_id)
+            if formation_board:
+                for index, ident in enumerate(captain_idents + child_idents, 1):
+                    seat = formation_board.prepare(
+                        ident.provider, index, f"Hive {ident.role} seat {index}", key=f"seat-{index}",
+                    )
+                    if seat:
+                        coordination_seats[ident.id] = seat
+            open_cross_talk = cross_talk and communication == "open"
+            captain_ids = [captain.id for captain in captain_idents]
+
+            def coordinate(prompt: str, agent_id: str, peers: list[str], *, scoped: bool) -> str:
+                seat = coordination_seats.get(agent_id)
+                if not formation_board or not seat:
+                    return prompt
+                peer_seats = [coordination_seats[peer] for peer in peers if peer in coordination_seats]
+                return prompt + "\n\n" + formation_board.brief(seat, peer_seats, scoped=scoped)
+
             captain_jobs: list[tuple[AgentIdentity, str, str]] = []
             child_jobs: list[tuple[AgentIdentity, str, str]] = []
             for cap_ident, rec in zip(captain_idents, captain_recs):
@@ -758,19 +809,25 @@ def run(
                 cap_via = cap_ident.provider if cap_ident.provider != "andrewcode" else "andrewcode"
                 captain_jobs.append((
                     cap_ident,
-                    _captain_prompt(cap_ident, task.strip(), kids),
+                    coordinate(
+                        _captain_prompt(cap_ident, task.strip(), kids),
+                        cap_ident.id, captain_ids + kids, scoped=True,
+                    ),
                     cap_via,
                 ))
             all_child_ids = [k.id for k in child_idents]
             for kid in child_idents:
                 parent_kids = children_by_captain.get(kid.parent_id or "", [])
                 siblings = [s for s in parent_kids if s != kid.id]
-                if cross_talk:
+                if open_cross_talk:
                     extra = [s for s in all_child_ids if s != kid.id and s not in siblings]
                     siblings = siblings + extra
                 child_jobs.append((
                     kid,
-                    _child_prompt(kid, task.strip(), siblings, cross_talk),
+                    coordinate(
+                        _child_prompt(kid, task.strip(), siblings, open_cross_talk),
+                        kid.id, siblings + [kid.parent_id or ""], scoped=not open_cross_talk,
+                    ),
                     "andrewcode",
                 ))
             # Separate captain and child worker pools so 8+ waiting captains
@@ -789,6 +846,8 @@ def run(
                         timeout=timeout,
                         spawn_via=via,
                         run_id=run_id,
+                        formation_board=formation_board,
+                        seat=coordination_seats.get(ident.id),
                     )
                     for ident, prompt, via in captain_jobs
                 ] + [
@@ -802,6 +861,8 @@ def run(
                         timeout=timeout,
                         spawn_via=via,
                         run_id=run_id,
+                        formation_board=formation_board,
+                        seat=coordination_seats.get(ident.id),
                     )
                     for ident, prompt, via in child_jobs
                 ]
@@ -845,6 +906,13 @@ def run(
     }
     if spawned:
         result["spawned"] = spawned
+    if formation_board:
+        result["swarmboard"] = {
+            "channel": formation_board.general,
+            "work": formation_board.work,
+            "lead": formation_board.lead,
+            "seats": {agent_id: asdict(seat) for agent_id, seat in coordination_seats.items()},
+        }
     return result
 
 

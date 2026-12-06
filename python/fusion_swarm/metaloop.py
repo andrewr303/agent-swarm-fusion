@@ -2,7 +2,7 @@
 
 This module is the deterministic *control plane*. It does NOT try to be the
 Chief Operator: planning, adjudication, and integration review belong to the
-CO seat — codex (gpt-5.6-sol @ xhigh), DISPATCHED at fixed lifecycle points
+CO seat — a current premium Codex model, dispatched at fixed lifecycle points
 when the in-context host is not Codex (see ``skills/fusion-metaloop/SKILL.md``).
 The in-context host executes: it applies edits, runs gates, and owns the tree.
 What lives here is everything that must be mechanical and auditable:
@@ -27,12 +27,13 @@ import os
 from dataclasses import dataclass, field, asdict
 from typing import Callable, Optional
 
-from . import adapter
+from . import adapter, model_routing
 from .adapter import (
     PROVIDER_META, WORKER_PROVIDERS, ADVISOR_PROVIDERS, CORRELATION_GROUPS,
     model_family, same_family, tier_of,
 )
 from .contracts import TaskSpec, WorkerResult, AdvisorMemo, ContractError
+from .formation_board import FormationBoard, FormationSeat
 from . import policy
 from . import workspaces
 
@@ -639,7 +640,8 @@ def _coerce_worker_obj(obj: dict) -> dict:
     return obj
 
 
-def parse_worker_result(text: str, *, task_id: str, provider: str, attempt: int) -> WorkerResult:
+def parse_worker_result(text: str, *, task_id: str, provider: str, attempt: int,
+                        dispatched_model: str = "") -> WorkerResult:
     """Parse a worker's JSON reply into a validated WorkerResult. Tolerant of a
     ```json fence and of the common shape drifts (see ``_coerce_worker_obj``);
     strict about semantics. Raises ContractError on bad shape so the caller can
@@ -664,7 +666,7 @@ def parse_worker_result(text: str, *, task_id: str, provider: str, attempt: int)
     meta = PROVIDER_META.get(provider, {})
     obj["task_id"] = obj.get("task_id") or task_id
     obj["provider"] = provider
-    obj["model"] = meta.get("model", "") or obj.get("model", "")
+    obj["model"] = dispatched_model or meta.get("model", "") or obj.get("model", "")
     obj["model_family"] = meta.get("model_family", "") or obj.get("model_family", "")
     obj["harness"] = meta.get("harness", "") or obj.get("harness", "")
     obj.setdefault("attempt", attempt)
@@ -675,6 +677,7 @@ def dispatch_worker_task(task: TaskSpec, provider: str, capsule: str, *,
                          attempt: int, timeout: Optional[int] = None,
                          repo: str = "", dispatch_fn: Callable | None = None,
                          board=None, environ: dict | None = None,
+                         coordination: tuple[FormationBoard, FormationSeat, list[FormationSeat]] | None = None,
                          ) -> tuple[Optional[WorkerResult], str]:
     """Run one worker task via its verified adapter. Returns (result_or_None,
     failure_class_or_''). ``repo`` is the repo dir the worker snapshots for READ
@@ -687,32 +690,81 @@ def dispatch_worker_task(task: TaskSpec, provider: str, capsule: str, *,
     """
     env = environ if environ is not None else os.environ
     on_board = board is not None or bool(fusion_board_path(env))
+    tier = tier_of(provider)
+    role = "collector" if tier == "fast" else "worker"
+    binding, _ = adapter._selection_binding(provider)
+    if binding:
+        model = binding["model"]
+    else:
+        override = env.get("FUSION_METALOOP_WORKER_MODEL", "") if provider == env.get("FUSION_METALOOP_WORKER_PROVIDER", "andrewcode") else ""
+        choice = model_routing.resolve(provider, role=role, mode="metaloop", model=override,
+                                       probe=dispatch_fn is None)
+        model = choice.model
     if on_board:
-        meta = adapter.PROVIDER_META.get(provider, {})
         identity = hive_register_payload(
             agent_id=f"{provider}:{task.id}",
             display_name=f"{provider} {task.id}",
             role="worker",
             provider=provider,
-            model=meta.get("model", ""),
+            model=model,
         )
         register_on_hive_board(identity, board=board, environ=env)
-    tier = tier_of(provider)
     prompt = build_worker_prompt(
         task, capsule, tier=tier,
         board_howto=HIVE_BOARD_HOWTO if on_board else "",
         environ=env,
     )
     dfn = dispatch_fn or adapter.dispatch
-    meta = PROVIDER_META.get(provider, {})
-    reply = dfn(provider, prompt, model=meta.get("model", ""), timeout=timeout, repo=repo)
-    fclass = classify_worker_reply(reply)
-    if fclass:
-        return None, fclass
+    coordination_board, seat, peers = coordination or (None, None, [])
+    if coordination_board and seat:
+        prompt += "\n\n" + coordination_board.brief(seat, peers, scoped=True)
+        coordination_board.claim(seat)
+    status = "error"
     try:
-        return parse_worker_result(reply.text, task_id=task.id, provider=provider, attempt=attempt), ""
-    except ContractError:
-        return None, MALFORMED_OUTPUT
+        if dispatch_fn is None:
+            reply = dfn(provider, prompt, model=model, timeout=timeout, repo=repo, role=role, mode="metaloop")
+        else:
+            reply = dfn(provider, prompt, model=model, timeout=timeout, repo=repo)
+        fclass = classify_worker_reply(reply)
+        if fclass:
+            status = fclass
+            return None, fclass
+        try:
+            result = parse_worker_result(reply.text, task_id=task.id, provider=provider, attempt=attempt,
+                                         dispatched_model=model)
+        except ContractError:
+            status = MALFORMED_OUTPUT
+            return None, MALFORMED_OUTPUT
+        status = result.status
+        return result, ""
+    finally:
+        if coordination_board and seat:
+            coordination_board.settle(seat, status)
+
+
+def _worker_coordination(assignments, *, dependency_waves=None):
+    board = FormationBoard.open("metaloop")
+    if not board:
+        return {}
+    providers = {task.id: (index, provider) for index, (task, provider, _) in enumerate(assignments, 1)}
+    tasks = [task for task, _, _ in assignments]
+    by_id = {task.id: task for task in tasks}
+    ordered = [by_id[task_id] for wave in dependency_waves for task_id in wave] if dependency_waves else tasks
+    seats = {}
+    for task in ordered:
+        index, provider = providers[task.id]
+        needs = tuple(seats[dep].task_id for dep in task.dependencies if dep in seats) if dependency_waves else ()
+        seat = board.prepare(provider, index, f"MetaLoop task seat {index}", key=f"seat-{index}", needs=needs)
+        if seat:
+            seats[task.id] = seat
+    return {
+        task.id: (
+            board, seats[task.id],
+            [seats[peer.id] for peer in tasks if peer.id in seats and
+             (not dependency_waves or peer.id in task.dependencies or task.id in peer.dependencies)],
+        )
+        for task in tasks if task.id in seats
+    }
 
 
 # --- live worker-wave driver ------------------------------------------------
@@ -734,11 +786,14 @@ def dispatch_worker_wave(assignments: list[tuple[TaskSpec, str, str]], *,
     """
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
+    coordination = _worker_coordination(assignments) if assignments and dispatch_fn is None else {}
+
     def _one(idx: int, task: TaskSpec, provider: str, capsule: str) -> dict:
         res, fail = dispatch_worker_task(
             task, provider, capsule, attempt=1, timeout=timeout,
             repo=repo, dispatch_fn=dispatch_fn,
             board=board, environ=environ,
+            coordination=coordination.get(task.id),
         )
         return {
             "index": idx, "task_id": task.id, "provider": provider,
@@ -776,7 +831,8 @@ def dispatch_streaming_dag(
     if not assignments:
         return []
     tasks = [t for t, _, _ in assignments]
-    topological_waves(tasks)  # validate unique ids, known deps, and acyclicity
+    waves = topological_waves(tasks)  # validate unique ids, known deps, and acyclicity
+    coordination = _worker_coordination(assignments, dependency_waves=waves) if dispatch_fn is None else {}
 
     by_id: dict[str, tuple[int, TaskSpec, str, str]] = {
         t.id: (idx, t, p, c) for idx, (t, p, c) in enumerate(assignments)
@@ -792,6 +848,7 @@ def dispatch_streaming_dag(
             task, provider, capsule, attempt=1, timeout=timeout,
             repo=repo, dispatch_fn=dispatch_fn,
             board=board, environ=environ,
+            coordination=coordination.get(task.id),
         )
         return {
             "index": idx,
@@ -814,6 +871,9 @@ def dispatch_streaming_dag(
                         idx, task, provider, _ = by_id[tid]
                         pending.remove(tid)
                         failed.add(tid)
+                        if tid in coordination:
+                            coordination_board, seat, _ = coordination[tid]
+                            coordination_board.skip(seat)
                         results[tid] = {
                             "index": idx,
                             "task_id": tid,

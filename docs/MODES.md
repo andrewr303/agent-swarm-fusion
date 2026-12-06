@@ -116,7 +116,7 @@ These three commands drive the nested swarm. Use `designer` to produce a spec, `
 | `/fusion:designer` | — | `fusion-designer` | `bash scripts/swarm.sh designer "<task>" --json` |
 | `/fusion:board` | — | `fusion-board` | `python -m fusion_swarm.board --db PATH <verb>` |
 
-`/fusion:board` lists 13 verbs in its argument hint. The board CLI has 39. The rest cover tasks, delivery receipts, path reservations and traces. See [COORDINATION.md](COORDINATION.md). The Vercel-Board-compatible port is a separate surface: [VBOARD.md](VBOARD.md).
+`/fusion:board` lists 13 verbs in its argument hint. The board CLI has 39. The rest cover tasks, delivery receipts, path reservations and traces. See [COORDINATION.md](COORDINATION.md). The Vercel-Board-compatible port is a separate surface: [VBoard compatibility reference](VBOARD_REFERENCE.md).
 
 ## Hive — nested AndrewCode swarm on one board
 
@@ -130,8 +130,8 @@ The architect seat comes from `--architect` (`ARCHITECT_SEATS` in [`hive.py`](..
 
 | `--architect` | Provider | Model |
 | --- | --- | --- |
-| `fable` (default) | `fable` | `fable-5.1` (Fable 5.1) |
-| `astra` or `codex` | `codex` | `gpt-6-astra` (Astra) |
+| `fable` (default) | `fable` | Current eligible Fable model after Claude usage is authorized |
+| `astra` or `codex` | `codex` | Current premium model in the seat's catalog |
 
 The hard constraints the architect cannot override:
 
@@ -234,7 +234,7 @@ These commands run a named pattern. Most call the Python engine through `scripts
 | `/fusion:gate` | — | Runs a real check (tests, typecheck, build, lint) and reports pass or fail with logs. Auto-detects a command when none is given. It executes the command, so use non-destructive checks. | A hard arbiter for code. | `swarm.sh gate --gate-cmd "<cmd>" --cwd DIR` |
 | `/fusion:metaloop` | — | Fable as CEO frames every run, GPT (Codex) plans and owns the outcome, and a tiered swarm executes in proposal mode. Deterministic gates outrank model opinion. When `FUSION_BOARD` is set, workers register on the Hive Board. See [METALOOP.md](METALOOP.md). | Large gated coding or research runs. | `swarm.sh metaloop "<goal>" [--plan-file plan.json] [--advisor always\|auto\|on-demand\|off]` |
 | `/fusion:graph` | — | Graph engineering. Task graphs have typed nodes (`work`, `verify`, `route`, `reduce`, `gate`, `human`) and dataflow scheduling. A knowledge-graph store backs `kg`. `--plan` lints, schedules and costs a graph without dispatching. | The shape of the work is the problem. | `swarm.sh graph "<task>" --spec graph.json --plan`; `swarm.sh kg --op <op> --graph-name N` |
-| `/fusion:ultraswarm` | — | Selects OpenCode and Copilot models (defaults `opencode-go/glm-5.2` and `gemini-3.5-flash`), then convenes a five-agent council. The council discusses first, Claude assigns work, and Claude plus Codex integrate. | Large work that needs explicit model selection. | `python scripts/ultraswarm_selector.py --discover` (also `bash scripts/ultraswarm.sh`) |
+| `/fusion:ultraswarm` | — | Resolves available models for OpenCode and Copilot worker seats, then convenes the council. Review the roster before dispatching. | Large work that needs explicit model selection. | `python scripts/ultraswarm_selector.py --discover` (also `bash scripts/ultraswarm.sh`) |
 | `/fusion:ultimate-review` | — | Claude writes a decision-annotated plan, Codex audits the plan before any code exists, Claude adjudicates and locks it, implements, Codex reviews the result, and Claude applies tweaks. No user round-trips in between. | You want it built right the first time. | `bash scripts/ureview.sh init\|plan-review\|impl-review\|status` |
 
 Check any default with `PYTHONPATH=python python3 -m fusion_swarm --help`. Full flag lists are in [CLI.md](CLI.md).
@@ -331,7 +331,7 @@ Notes:
 
 - `learn`: there is no `ledger.sh feedback` verb. The skill records ground-truth outcomes by adding a run record (`ledger.sh record '<json>'`). Several ledger verbs need `jq`.
 - `peers`: on a Claude Code host the Codex seat is reached only through AndrewCode. The `codex exec --json` adapter is off by default and needs `FUSION_ALLOW_CODEX_EXEC=1` or a Codex host (`FUSION_HOST=codex`). Details are in [PEERS.md](PEERS.md).
-- `vboard`: verbs are `whoami channels actors read post reply edit delete react label tail wait tasks serve sweep conformance`. See [VBOARD.md](VBOARD.md).
+- `vboard`: verbs are `whoami channels actors read post reply edit delete react label tail wait tasks serve sweep conformance`. See [VBoard compatibility reference](VBOARD_REFERENCE.md).
 - `dashboard`: endpoints and the terminal view are in [COCKPIT.md](COCKPIT.md).
 - `ultracode`: `scripts/ultracode.sh` runs the bundled checkout in [`ultracode/`](../ultracode/). `test` is an offline proxy self-test.
 

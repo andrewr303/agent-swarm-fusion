@@ -225,7 +225,7 @@ class TestDesignerCommand(_CommandFileMixin, unittest.TestCase):
         self.assertIn("fusion.sh detect", self.body)
         self.assertIn("fusion.sh dispatch fable", self.body)
         self.assertIn("fusion.sh dispatch codex", self.body)
-        self.assertIn("gpt-6-astra", self.body)
+        self.assertIn('dispatch codex <packet.txt> <spec.json> "" "" "" architect designer', self.body)
 
     def test_catalog_forms(self):
         blob = self.body.lower()

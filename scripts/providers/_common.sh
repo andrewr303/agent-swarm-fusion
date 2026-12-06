@@ -33,7 +33,7 @@ fusion_apply_userconfig() {
 }
 
 # Config precedence: explicit FUSION_* env  >  defaults.env (if uncommented)  >
-# host plugin option env vars  >  baked-in adapter defaults.
+# host plugin option env vars  >  role-based provider catalog selection.
 fusion_load_config() {
   local self_dir cfg
   self_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." 2>/dev/null && pwd)"
@@ -45,6 +45,7 @@ fusion_load_config() {
   fusion_apply_userconfig FUSION_OPENCODE_MODEL   opencode_model
   fusion_apply_userconfig FUSION_OPENCODE_VARIANT opencode_variant
   fusion_apply_userconfig FUSION_GROK_MODEL       grok_model
+  fusion_apply_userconfig FUSION_KIMI_MODEL       kimi_model
   fusion_apply_userconfig FUSION_ANDREWCODE_MODEL  andrewcode_model
   fusion_apply_userconfig FUSION_ANDREWCODE_EFFORT andrewcode_effort
   # MetaLoop (fusion:metaloop) providers: Fable advisor + Antigravity fast worker.
@@ -76,6 +77,14 @@ _fusion_py() {
     [ -n "$c" ] && command -v "$c" >/dev/null 2>&1 && { printf '%s' "$c"; return 0; }
   done
   return 1
+}
+
+# Adapters invoke the same resolver for direct shell dispatch and Python modes.
+fusion_select_model() {
+  local provider="$1" model="${2:-}" py
+  py="$(_fusion_py)" || return 127
+  "$py" -B "$(fusion_winpath "$(fusion_provider_dir)/../../python/fusion_swarm/model_routing.py")" \
+    --role "${FUSION_MODEL_ROLE:-worker}" --mode "${FUSION_INVOKED_MODE:-}" -- "$provider" "$model"
 }
 
 # fusion_write_meta <out_file> <model> [session] [usage_json]

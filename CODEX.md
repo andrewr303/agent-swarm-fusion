@@ -50,8 +50,14 @@ that integration. See [INSTALL.md](INSTALL.md) and [KIMI.md](KIMI.md).
 
 ## Runtime Model
 
-Codex is the conductor, judge, and synthesizer. External panelists are invoked
-through local CLIs when available:
+Codex keeps the model and effort selected in the host session and serves as
+conductor, judge, and synthesizer. For automatically selected external seats,
+Fusion uses the local provider's model inventory and the formation's role.
+Orchestration and integration favor premium models, normal workers favor
+capable mid-tier models, and basic gathering can use an economy tier. Explicit
+model and effort selections take precedence. See [Model routing](docs/CONFIGURATION.md#model-routing).
+
+External panelists are invoked through local CLIs when available:
 
 - `copilot`
 - `opencode`
@@ -67,13 +73,10 @@ FUSION_HOST=none bash "$FUSION_PLUGIN_ROOT/scripts/fusion.sh" panel ...
 
 ## MetaLoop runtime contract (`fusion:metaloop`)
 
-Fable 5 is the **CEO / Board Advisor**: it frames EVERY run first (outcome,
-decomposition, risk, taste) — it sets direction but is never a worker or a vote.
-Codex is the **Chief Operator**: it plans under that frame, keeps critical/cross-
-cutting work, routes bounded tasks to tiered workers, and integrates. Grok and
-OpenCode/GLM are expert workers; the fast tier is **two Antigravity (`agy`)
-sessions on Gemini 3.5 Flash** (one correlated family). Copilot is not a MetaLoop
-worker.
+The authorized Fable advisor frames the outcome, decomposition, and risks.
+The Codex operator keeps critical work and integrates the results. Worker
+and gathering roles use the current eligible models in their configured
+providers. Two sessions from the same model family count as correlated evidence.
 
 - Contracts are enforced in `python/fusion_swarm/contracts.py` (`TaskSpec`,
   `WorkerResult`, `AdvisorMemo`, `GateResult`); routing in `policy.py`; run state /
