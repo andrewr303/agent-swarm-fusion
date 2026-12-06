@@ -38,5 +38,5 @@ class V4DocsTests(unittest.TestCase):
 
     def test_docs_mention_codex_policy(self):
         peers = (ROOT / "commands/peers.md").read_text()
-        self.assertIn("FUSION_ALLOW_CODEX_EXEC=1", peers)
+        self.assertIn("FUSION_ALLOW_CODEX_EXEC=0", peers)
         self.assertIn("AndrewCode has no sandbox", peers)

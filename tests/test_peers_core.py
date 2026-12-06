@@ -71,10 +71,14 @@ class PolicyTests(unittest.TestCase):
         claude_host = {"CLAUDECODE": "1"}
         codex_host = {"FUSION_HOST": "codex"}
         gated = {"CLAUDECODE": "1", "FUSION_ALLOW_CODEX_EXEC": "1"}
+        legacy = {"CLAUDECODE": "1", "FUSION_CODEX_TRANSPORT": "andrewcode"}
+        disabled = {"CLAUDECODE": "1", "FUSION_ALLOW_CODEX_EXEC": "0"}
         rows = [
-            ("codex", False, claude_host, "andrewcode-oneshot", True),
-            ("codex", True, claude_host, "andrewcode-acp", True),
+            ("codex", False, claude_host, "codex-exec", True),  # real Codex CLI is the default
+            ("codex", True, claude_host, "andrewcode-acp", True),  # no codex-acp on PATH
             ("codex", False, gated, "codex-exec", True),
+            ("codex", False, legacy, "andrewcode-oneshot", True),
+            ("codex", False, disabled, "andrewcode-oneshot", True),
             ("codex", False, codex_host, "codex-exec", True),
             ("codex", True, codex_host, "andrewcode-acp", True),  # no codex-acp on PATH
             ("andrewcode", False, claude_host, "andrewcode-oneshot", True),
@@ -91,7 +95,7 @@ class PolicyTests(unittest.TestCase):
                 env = dict(env, PATH="/nonexistent")
                 r = policy.route(peer, session=session, env=env)
                 self.assertEqual((r.transport, r.allowed), (transport, allowed))
-                if peer == "codex" and policy.detect_host(env) == "claude" and not env.get("FUSION_ALLOW_CODEX_EXEC"):
+                if peer == "codex" and not policy.codex_exec_allowed(env):
                     self.assertNotEqual(r.binary, "codex")
                     self.assertEqual(r.default_model, "gpt-6.1-sol")
                 if allowed:
@@ -115,12 +119,14 @@ class PolicyTests(unittest.TestCase):
             r = policy.route("codex", session=True, env={"FUSION_HOST": "codex", "PATH": d})
             self.assertEqual(r.transport, "codex-acp")
             r = policy.route("codex", session=True, env={"CLAUDECODE": "1", "PATH": d})
+            self.assertEqual(r.transport, "codex-acp")  # gate open by default
+            r = policy.route("codex", session=True, env={"CLAUDECODE": "1", "FUSION_ALLOW_CODEX_EXEC": "0", "PATH": d})
             self.assertEqual(r.transport, "andrewcode-acp")
 
 
 class CodexGateTests(Sandbox):
     def test_codex_binary_never_invoked_without_gate(self):
-        env = self.env(CLAUDECODE="1", FUSION_HOST="codex")  # legacy default on a Claude host
+        env = self.env(CLAUDECODE="1", FUSION_HOST="codex", FUSION_ALLOW_CODEX_EXEC="0")  # gate closed explicitly
         res = exec_json.run("codex", PeerRequest(prompt="hi", cwd=str(self.work)), env=env)
         self.assertTrue(res.ok, res.error)
         self.assertEqual(res.transport, "andrewcode-oneshot")
@@ -144,7 +150,7 @@ class CodexGateTests(Sandbox):
         self.assertNotIn("codex", [c["name"] for c in self.calls(include_help=True)])
 
     def test_feature_flags_codex_probe_requires_gate(self):
-        env = self.env(CLAUDECODE="1")
+        env = self.env(CLAUDECODE="1", FUSION_ALLOW_CODEX_EXEC="0")
         with self.assertRaises(PeerError) as cm:
             exec_json.feature_flags("codex", env=env)
         self.assertEqual(cm.exception.code, "peer_not_allowed")
@@ -153,10 +159,12 @@ class CodexGateTests(Sandbox):
         self.assertIn("--output-schema", flags)
 
     def test_codex_exec_allowed_with_env_gate(self):
-        self.assertFalse(policy.codex_exec_allowed({"CLAUDECODE": "1"}))
+        self.assertTrue(policy.codex_exec_allowed({"CLAUDECODE": "1"}))  # open by default
+        self.assertFalse(policy.codex_exec_allowed({"CLAUDECODE": "1", "FUSION_ALLOW_CODEX_EXEC": "0"}))
+        self.assertFalse(policy.codex_exec_allowed({"CLAUDECODE": "1", "FUSION_CODEX_TRANSPORT": "andrewcode"}))
         self.assertTrue(policy.codex_exec_allowed({"FUSION_ALLOW_CODEX_EXEC": "1"}))
         self.assertTrue(policy.codex_exec_allowed({"FUSION_HOST": "codex"}))
-        self.assertFalse(policy.codex_exec_allowed({"FUSION_HOST": "codex", "CLAUDECODE": "1"}))
+        self.assertFalse(policy.codex_exec_allowed({"FUSION_HOST": "codex", "CLAUDECODE": "1", "FUSION_ALLOW_CODEX_EXEC": "0"}))
         env = self.env(CLAUDECODE="1", FUSION_ALLOW_CODEX_EXEC="1")
         schema = {"type": "object"}
         res = exec_json.run("codex", PeerRequest(prompt="review", cwd=str(self.work), model="gpt-x", effort="high",
@@ -215,7 +223,7 @@ class IdentityTests(unittest.TestCase):
     def test_child_env_keeps_claude_host_after_markers_are_stripped(self):
         # A Claude host with the legacy FUSION_HOST=codex default must not turn into a codex host in the child
         # once CLAUDECODE is stripped (that would open the D2 codex gate).
-        parent = {"CLAUDECODE": "1", "FUSION_HOST": "codex"}
+        parent = {"CLAUDECODE": "1", "FUSION_HOST": "codex", "FUSION_ALLOW_CODEX_EXEC": "0"}
         self.assertEqual(policy.detect_host(parent), "claude")
         child = identity.child_env(parent, "x")
         self.assertNotIn("CLAUDECODE", child)
@@ -438,7 +446,7 @@ class RunTests(Sandbox):
             self.fail(f"grandchild {pid} survived the group kill")
 
     def test_as_dispatch_fn_contract(self):
-        env = self.env(CLAUDECODE="1")
+        env = self.env(CLAUDECODE="1", FUSION_ALLOW_CODEX_EXEC="0")  # exercise the andrewcode seat
         fn = exec_json.as_dispatch_fn(env=env)
         d = fn("andrewcode", "hello", role="rev", timeout=30, model="gpt-6-luna", effort="low")
         for key in ("ok", "output", "status", "provider", "role", "rc", "elapsed_s", "model", "usage", "session_id"):
@@ -448,7 +456,7 @@ class RunTests(Sandbox):
         self.assertEqual(d["model"], "gpt-6-luna")
         argv = [c for c in self.calls() if c["name"] == "andrewcode"][-1]["argv"]
         self.assertEqual(argv[argv.index("--thinking-effort") + 1], "low")
-        # codex on a Claude host is served by andrewcode
+        # codex with the gate closed is served by andrewcode
         d = fn("codex", "hello")
         self.assertEqual((d["ok"], d["model"]), (True, "gpt-6.1-sol"))
         self.assertNotIn("codex", [c["name"] for c in self.calls(include_help=True)])

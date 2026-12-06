@@ -62,10 +62,11 @@ External panelists are invoked through local CLIs when available:
 - `copilot`
 - `opencode`
 - `grok`
-- optional `codex` CLI when `FUSION_HOST=none`
+- `codex` (the real Codex CLI via `codex exec`) when `FUSION_HOST` is not `codex`;
+  `FUSION_CODEX_TRANSPORT=andrewcode` uses the legacy AndrewCode seat instead
 
-By default `FUSION_HOST=codex`, so the plugin does not recursively invoke the
-Codex CLI as a panelist. To intentionally run an external Codex subprocess:
+By default `FUSION_HOST=codex`. To explicitly include the codex seat
+from an external shell:
 
 ```bash
 FUSION_HOST=none bash "$FUSION_PLUGIN_ROOT/scripts/fusion.sh" panel ...

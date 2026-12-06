@@ -231,7 +231,7 @@ class ConnectPolicyTests(Sandbox):
 
     def test_connect_respects_policy_codex(self):
         self.make_bins()
-        claude_host = self.env(CLAUDECODE="1", FUSION_HOST="codex", FAKE_ACP_MODE="")  # legacy codex default
+        claude_host = self.env(CLAUDECODE="1", FUSION_HOST="codex", FAKE_ACP_MODE="", FUSION_ALLOW_CODEX_EXEC="0")  # gate closed
         cl = acp.connect("codex", env=claude_host)
         self._clients.append(cl)
         self.assertEqual([os.path.basename(cl.argv[0]), *cl.argv[1:]], ["andrewcode", "acp"])
@@ -266,7 +266,7 @@ class ConnectPolicyTests(Sandbox):
 
     def test_real_codex_spawn_refused_without_gate(self):
         self.make_bins()
-        env = self.env(CLAUDECODE="1")
+        env = self.env(CLAUDECODE="1", FUSION_ALLOW_CODEX_EXEC="0")  # gate is open by default; close it
         for argv in ([str(self.bin / "codex-acp")], [str(self.bin / "codex"), "acp"], ["codex-acp"],
                      ["/usr/bin/env", "codex-acp"], [sys.executable, "-c", "pass", "codex"]):
             with self.subTest(argv=argv):
@@ -491,7 +491,7 @@ class CliTests(Sandbox):
 
     def test_cli_policy_and_ask_with_fake_cli(self):
         self.peer_bins()
-        env = self.env(CLAUDECODE="1", FUSION_HOST="codex", FAKE_PEER_LOG=str(self.calls))
+        env = self.env(CLAUDECODE="1", FUSION_HOST="codex", FAKE_PEER_LOG=str(self.calls), FUSION_ALLOW_CODEX_EXEC="0")
         rc, out, _ = self.run_cli(["policy"], env)
         self.assertEqual(rc, 0)
         doc = json.loads(out)
@@ -526,7 +526,7 @@ class CliTests(Sandbox):
 
     def test_cli_acp_command_through_andrewcode_seat(self):
         self.make_bins()
-        env = self.env(CLAUDECODE="1", FAKE_ACP_MODE="perm_edit")
+        env = self.env(CLAUDECODE="1", FAKE_ACP_MODE="perm_edit", FUSION_ALLOW_CODEX_EXEC="0")
         rc, out, err = self.run_cli(["acp", "codex", "--prompt", "hi", "--thinking", "xhigh"], env)
         self.assertEqual(rc, 0, err)
         res = json.loads(out)
@@ -569,7 +569,7 @@ class CliTests(Sandbox):
         self.assertEqual(rc, 1)
         self.assertEqual(json.loads(out)["state"], "failed")
         rc, _, err = self.run_cli(["handoff", "--board", board, "--as", "andrewcode", "serve", "--channel",
-                                   "work/cli", "--", "codex", "exec"], self.env(CLAUDECODE="1"))
+                                   "work/cli", "--", "codex", "exec"], self.env(CLAUDECODE="1", FUSION_ALLOW_CODEX_EXEC="0"))
         self.assertEqual((rc, json.loads(err)["error"]["code"]), (2, "peer_not_allowed"))
 
     def test_module_entrypoint_policy(self):

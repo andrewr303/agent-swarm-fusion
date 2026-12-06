@@ -401,7 +401,7 @@ def feature_flags(binary: str, *, runner: Runner | None = None, env: Mapping[str
     """`--long` options the CLI advertises. Cached by binary identity -> sha256(help) in $FUSION_HOME/cache."""
     e = os.environ if env is None else env
     if is_codex_binary(binary) and not codex_exec_allowed(e):
-        raise PeerError("peer_not_allowed", "codex help probe requires FUSION_ALLOW_CODEX_EXEC=1 or a codex host")
+        raise PeerError("peer_not_allowed", "codex help probe is disabled (FUSION_ALLOW_CODEX_EXEC=0 or FUSION_CODEX_TRANSPORT=andrewcode)")
     path = _resolve(binary, e)
     ident = None
     if path:
