@@ -21,7 +21,7 @@ Version `3.3.0+swarm`, MIT licensed.
 | Native task ownership, attempts and review | Fusion HiveBoard | [Native coordination](docs/COORDINATION.md) |
 | To watch a prepared run | A loopback web dashboard and a one-shot terminal snapshot | [docs/COCKPIT.md](docs/COCKPIT.md) |
 
-The repository ships 54 command files under `commands/` and 24 skill directories under `skills/`. Claude Code and AndrewCode load both. Codex loads the skills and the MCP servers, not the command files.
+The repository ships 54 command files under `commands/` and 24 reusable skills under `skills/`. In Claude Code and AndrewCode, select modes with `/fusion:`. In Codex, type `$fusion:` in the composer to select the same modes as skills, for example `$fusion:heavy`. See [CODEX.md](CODEX.md).
 
 ## Install
 

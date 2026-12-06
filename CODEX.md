@@ -99,17 +99,20 @@ providers. Two sessions from the same model family count as correlated evidence.
 
 ## Using In Codex
 
-Use natural-language triggers, for example:
+Type `$fusion:` in the Codex composer to open the skill picker. Select a
+formation with Enter, then add your task and any options. For example:
 
 ```text
-fusion setup
-use Fusion on this architecture decision
-use Fusion gate with npm test
-run a Fusion council for this migration plan
+$fusion:heavy Compare the designs and verify the tradeoffs --loops 1
+$fusion:mapreduce Review the evidence from each shard
+$fusion:team Design a coding team for the migration
 ```
 
-The copied `commands/` directory is retained as reference material from the
-Claude plugin. Codex does not load those files as slash commands.
+The [mode catalog](docs/MODES.md) lists the same names with Claude Code's
+`/fusion:` prefix. The generated `skills/codex-*/` entries use the matching
+instructions and options from `commands/`. `$fusion:fusion` opens the shared
+Fusion router. After editing the command catalog, regenerate the Codex entries
+with `python3 scripts/sync_codex_skills.py`.
 
 ## Verify
 

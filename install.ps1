@@ -506,7 +506,7 @@ function Invoke-FusionInstall {
   Write-Host 'Fusion installation complete. Open a new terminal to use: fusion forms --json' -ForegroundColor Green
   if ($selected -contains 'andrewcode') { Write-Host 'AndrewCode: /plugins reload, then /new, then /fusion:sidekick' }
   if ($selected -contains 'claude') { Write-Host 'Claude Code: restart the client, then /fusion:sidekick' }
-  if ($selected -contains 'codex') { Write-Host 'Codex: start a new chat and invoke fusion-sidekick or fusion-team' }
+  if ($selected -contains 'codex') { Write-Host 'Codex: start a new chat and type $fusion: to pick a formation' }
   Write-Host 'Sign in to missing host accounts yourself. This installation made no model calls.'
   return 0
 }
