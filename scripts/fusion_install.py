@@ -58,7 +58,7 @@ CHECK_FILES = (
     "install-andrewcode.command", "install-claude-code.command", "install-codex.command",
     "install.ps1", "install.bat", "install.cmd", "install-all.ps1",
     "install-andrewcode.ps1", "install-claude-code.ps1", "install-codex.ps1",
-    "scripts/fusion_install.py", "scripts/install-kimi.py",
+    "scripts/fusion_install.py", "scripts/install-kimi.py", "scripts/sync_codex_skills.py",
 )
 
 
@@ -390,7 +390,10 @@ def install_runtime(source: Path, destination: Path, python: str, bash: str | No
 
 
 def compare_installed(source: Path, installed: Path) -> None:
-    for relative in CHECK_FILES:
+    codex_skills = (source / "skills").glob("codex-*")
+    entrypoints = (path.relative_to(source) for skill in codex_skills
+                   for path in (skill / "SKILL.md", skill / "agents/openai.yaml"))
+    for relative in (*CHECK_FILES, *entrypoints):
         original, cached = source / relative, installed / relative
         if not cached.is_file() or hashlib.sha256(original.read_bytes()).digest() != hashlib.sha256(cached.read_bytes()).digest():
             raise RuntimeError(f"Installed plugin does not match the prepared package: {cached}")
@@ -988,7 +991,7 @@ def install_all(
     if "claude" in selected:
         print("Claude Code: restart the client, then /fusion:sidekick")
     if "codex" in selected:
-        print("Codex: start a new chat and invoke fusion-sidekick or fusion-team")
+        print("Codex: start a new chat and type $fusion: to pick a formation")
     print("Sign in to missing host accounts yourself. This installation made no model calls.")
     return 0
 

@@ -52,6 +52,11 @@ while IFS= read -r p; do
   p="${p#./}"
   if [ -e "$ROOT/$p" ] || [ -e "$ROOT/$p/SKILL.md" ]; then pass "$p"; else fail "missing path: $p"; fi
 done < <(json_paths "$ROOT/.codex-plugin/plugin.json" | tr -d '\r')
+if "$(_py)" "$ROOT/scripts/sync_codex_skills.py" --check; then
+  pass "Codex skill entrypoints match the command catalog"
+else
+  fail "Codex skill entrypoints are out of sync"
+fi
 
 # 4. skill frontmatter (name + description + model)
 echo "[4] skill frontmatter"

@@ -145,8 +145,8 @@ bash install.sh --hosts codex            # Linux, or any POSIX shell
 
 The installer registers `fusion@fusion-hive` through `codex plugin marketplace add` and `codex plugin
 add`, then compares the cached copy with the prepared package. Codex honors `CODEX_HOME`. Start a new
-chat and invoke `fusion-sidekick` or `fusion-team`. Codex loads `skills/` and the MCP servers from
-`.codex-plugin/plugin.json`; it does not load `commands/` as slash commands. See [CODEX.md](../CODEX.md).
+chat, type `$fusion:` in the composer, and select a mode such as `$fusion:heavy` or `$fusion:team`.
+The Codex skills read the matching instructions from `commands/`. See [CODEX.md](../CODEX.md).
 
 If Codex reports `failed to back up plugin cache entry` with `Access is denied`, close Codex completely
 and rerun the Codex installer from a separate terminal. The installer restores the prior marketplace
