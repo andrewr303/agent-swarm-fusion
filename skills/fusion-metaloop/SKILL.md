@@ -1,8 +1,8 @@
 ---
 name: fusion-metaloop
 description: >-
-  MetaLoop — Fable 5.1 (xhigh) as Main Strategic Planner + an ACTIVE GPT Chief Operator (codex,
-  gpt-5.6-sol @ xhigh, dispatched at plan/adjudicate/review points) + AndrewCode workers
+  MetaLoop — the current authorized Fable model as Main Strategic Planner + an ACTIVE GPT Chief Operator (codex,
+  premium Codex model, dispatched at plan/adjudicate/review points) + AndrewCode workers
   (meta/muse-spark-1.3-contributor @ xhigh) and a tiered swarm. Communication = Hive Board when FUSION_BOARD is set; nested workers are real andrewcode processes.
   Fable frames EVERY run first (strategy, architectural decomposition, risk, taste);
   the Chief Operator plans, adjudicates worker results, and reviews integration
@@ -22,20 +22,20 @@ When this skill activates, resolve `FUSION_PLUGIN_ROOT` from THIS `SKILL.md` pat
 
 # Fusion MetaLoop
 
-MetaLoop is a **centralized plan-and-execute organization with a Main Strategic Planner (Fable 5.1 xhigh), Chief Operator (Codex gpt-5.6-sol xhigh), and AndrewCode worker swarm**, not a group chat. Roles are asymmetric on purpose. **Communication = Hive Board.** Nested parallel implementation is real `andrewcode` children, not simulated subagents.
+MetaLoop is a **centralized plan-and-execute organization with a Main Strategic Planner (current authorized Fable), Chief Operator (premium Codex), and AndrewCode worker swarm**, not a group chat. Roles are asymmetric on purpose. **Communication = Hive Board.** Nested parallel implementation is real `andrewcode` children, not simulated subagents.
 
 | Plane | Role | Who | Job |
 |---|---|---|---|
-| **Planner** | **Board Advisor (CEO) / Main Strategic Planner** | Fable 5.1 (`fable` adapter, `xhigh` effort) | **Frames EVERY run first** — sets the outcome, architectural decomposition, risk priorities, subtask specs, and quality/taste bar. Sets direction; **never a worker, never a vote.** |
-| **Operator** | **Chief Operator (ACTIVE, dispatched)** | `codex` (GPT‑5.6‑sol @ xhigh) | **Dispatched at three mandatory points:** (1) operationalizes the task DAG under the Planner frame, (2) adjudicates each wave's worker results, (3) reviews integration before final gates. Its OperatorPlan/OperatorVerdict outputs BIND the host unless overridden with recorded evidence. |
+| **Planner** | **Board Advisor (CEO) / Main Strategic Planner** | Current authorized Fable (`fable` adapter) | **Frames EVERY run first** — sets the outcome, architectural decomposition, risk priorities, subtask specs, and quality/taste bar. Sets direction; **never a worker, never a vote.** |
+| **Operator** | **Chief Operator (ACTIVE, dispatched)** | `codex` (premium Codex model) | **Dispatched at three mandatory points:** (1) operationalizes the task DAG under the Planner frame, (2) adjudicates each wave's worker results, (3) reviews integration before final gates. Its OperatorPlan/OperatorVerdict outputs BIND the host unless overridden with recorded evidence. |
 | **Host** | **Executor Host** | the in-context orchestrator (Claude in Claude Code; Codex in Codex CLI; Antigravity) | Runs the mechanics under the CO's plan: dispatches workers, coordinates the Hive Board, applies proposals to the real checkout, runs gates, keeps the audit. The ONLY writer of the user's tree. The ONLY human-facing seat besides the architect. |
-| **Worker** | **Worker Swarm** | `andrewcode` (Meta Muse Spark 1.3 Contributor @ xhigh) | Deep implementation, parallel subtask generation, refactor, evidence reporting with workcards. **Preferred nested spawn** for parallel labor: real AndrewCode processes (`node C:/dev/andrew-code/apps/kimi-code/dist/main.mjs -m <model> --thinking-effort <exact-effort> --prompt-file <UTF8-file> --output-format stream-json`). |
-| **Expert** | Expert A / B (captains) | `grok` (Grok 4.5) · `opencode` (GLM 5.2) | Novel diagnosis / adversarial review · repo-scale implementation / refactor. Captains may be any live CLI; **their children are always andrewcode instances**. |
-| **Fast** | Fast A / B | **two `agy` sessions (Antigravity · Gemini 3.5 Flash High)** | Inventory, scaffolding, mechanical edits · focused edits, tests, docs |
+| **Worker** | **Worker Swarm** | `andrewcode` (balanced catalog worker) | Deep implementation, parallel subtask generation, refactor, evidence reporting with workcards. **Preferred nested spawn** for parallel labor: real AndrewCode processes (`node C:/dev/andrew-code/apps/kimi-code/dist/main.mjs -m <model> --thinking-effort <exact-effort> --prompt-file <UTF8-file> --output-format stream-json`). |
+| **Expert** | Expert A / B (captains) | `grok` · `opencode` (current provider catalogs) | Novel diagnosis / adversarial review · repo-scale implementation / refactor. Captains may be any live CLI; **their children are always andrewcode instances**. |
+| **Fast** | Fast A / B | **two `agy` sessions (Antigravity · same economy Gemini model)** | Inventory, scaffolding, mechanical edits · focused edits, tests, docs |
 | **Comms** | **Hive Board** | `python/fusion_swarm/board.py` (SQLite WAL + JSONL, no daemon) | Slack-channel + forum hybrid. Default rooms: `hive`, `architect`, `captains`, `workers`, `system`, plus `lineage-<captain>` and `task-main`. Agents poll/post/DM via `python -m fusion_swarm.board --db "$FUSION_BOARD"`. **Not human-facing** except the architect/host. |
 | **Control** | Deterministic runtime | `python/fusion_swarm` + bash adapters | Contracts, routing, waves, budgets, gates, escalation, ledger. Lanes/workcards remain the host-side audit; live agent-to-agent talk is the board. |
 
-**The org chart:** Fable is the CEO — it frames the run before any planning. The Chief Operator is **codex running gpt-5.6-sol at xhigh** and it is ACTIVE: when the in-context host is not Codex, the host MUST dispatch it at the three lifecycle points below — a MetaLoop run where codex was never dispatched is not a MetaLoop run (record it absent and say so). If the Codex CLI itself is the host, the CO role is host-native and the dispatches collapse in-context. **Fable sets direction but does not implement, dispatch, vote, or write code.** The two fast workers are **two Antigravity sessions running the same Gemini 3.5 Flash model** — they are one correlated family (throughput and execution diversity, never two independent votes). Copilot is **not** a MetaLoop worker.
+**The org chart:** Fable is the CEO — it frames the run before any planning. The Chief Operator is **Codex using the current premium model** and it is ACTIVE: when the in-context host is not Codex, the host MUST dispatch it at the three lifecycle points below — a MetaLoop run where codex was never dispatched is not a MetaLoop run (record it absent and say so). If the Codex CLI itself is the host, the CO role is host-native and the dispatches collapse in-context. **Fable sets direction but does not implement, dispatch, vote, or write code.** The two fast workers are **two Antigravity sessions running the same economy Gemini model** — they are one correlated family (throughput and execution diversity, never two independent votes). Copilot is **not** a MetaLoop worker.
 
 **Hive Board (when `FUSION_BOARD` is set):** workers **register** on the board (`python -m fusion_swarm.board --db "$FUSION_BOARD" register …`) and prefer **nested andrewcode spawn** for parallel implementation (`fusion_swarm.spawn.spawn_andrewcode` / `metaloop.spawn_nested_andrewcode`). Env for every nested child: `FUSION_BOARD`, `FUSION_AGENT_ID`, `FUSION_PARENT_ID`, `FUSION_SWARM_ID`, `PYTHONPATH`. Depth/budget is enforced via `SpawnLimits` **before** spawn. If `FUSION_BOARD` is unset, MetaLoop still runs (classic proposal-mode waves) — do not invent a board. A worker with no `.out` / no board post is **absent ≠ agreement**.
 
@@ -43,23 +43,31 @@ MetaLoop is a **centralized plan-and-execute organization with a Main Strategic 
 
 ## Lifecycle (host runs this in-context)
 
+Use Agent Board (Swarmboard) for the run's live worker handoffs. The Python
+wave and DAG runners assign per-seat tasks when the board is available. When
+dispatching directly from the host, queue the same scoped assignments first.
+Include each worker's unique profile, task ID, allowed peer addresses, and the
+Swarmboard skill path in its prompt. Ask workers to check their inbox at intake
+and milestones and to exchange dependency and verification notes directly.
+The native proposal and result contracts remain the basis for integration.
+
 0. **Intake** — restate the outcome in one sentence; capture constraints, the destructive-action policy, and the expected verification.
 1. **Context snapshot** — inspect the real repo (cwd, git status, base commit, dirty files, scripts, test/build commands) before inventing paths. Record available providers via the scaffold command above. Set `REPO="$(pwd)"` (the repo workers will read).
 2. **Fable CEO framing (ALWAYS FIRST)** — before you plan, dispatch the CEO. This is mandatory on every run (`advisor_policy=always`):
    ```
-   bash "$FUSION_PLUGIN_ROOT/scripts/fusion.sh" dispatch fable <packet.txt> <memo.json> "$FUSION_FABLE_MODEL"
+   bash "$FUSION_PLUGIN_ROOT/scripts/fusion.sh" dispatch fable <packet.txt> <memo.json> "${FUSION_FABLE_MODEL:-}" "" "" advisor metaloop
    ```
    The reply must validate as **AdvisorMemo** (`decision` = approve|revise|stop). Treat its `required_changes` and `decomposition_findings` as **directives that shape your plan**, not optional critique. For every directive record exactly one of: adopted / partially_adopted / overridden (with evidence) / blocked. A `stop` decision halts the run before any work.
 3. **Chief Operator plan (MANDATORY dispatch #1)** — send the CEO memo + context snapshot to codex and have IT build the plan:
    ```
-   bash "$FUSION_PLUGIN_ROOT/scripts/fusion.sh" dispatch codex <co-packet.txt> <operator-plan.json> "$FUSION_CODEX_MODEL" "$FUSION_CODEX_EFFORT" "" "$REPO"
+   bash "$FUSION_PLUGIN_ROOT/scripts/fusion.sh" dispatch codex <co-packet.txt> <operator-plan.json> "${FUSION_CODEX_MODEL:-}" "${FUSION_CODEX_EFFORT:-}" "$REPO" operator metaloop
    ```
    The packet contains: the AdvisorMemo, repo facts, and the outcome. The reply must validate as **OperatorPlan** JSON: a typed task DAG where each delegated task is a `TaskSpec` (objective, risk profile 0..3, allowed/forbidden paths, acceptance criteria, verification_cmd, preferred_tier, fallback_chain, approval_level) plus `critical_path` tasks assigned to the host. The host may amend the plan only with recorded evidence (same discipline as CEO directives: adopted / partially_adopted / overridden). If codex is absent after the repair ladder, the host plans itself and records `operator: absent` in the audit.
 4. **Freeze the plan** — apply/override advisor directives, freeze task contracts, compute dependency waves.
 5. **Parallel labor waves (real-repo proposal mode + nested andrewcode)** — within a wave, dispatch external workers concurrently up to tier caps and do your own critical task in-context. Pass `REPO` as the 6th arg so each worker snapshots the repo for READ context (it edits only its disposable copy; YOU apply selected work in the real checkout). **When `FUSION_BOARD` is set, register every worker on the Hive Board first and prefer nested `andrewcode` spawn for parallel implementation** (`python -m fusion_swarm.hive` / `metaloop.spawn_nested_andrewcode`). Captains (opencode/glm, grok, agy, kimi, muse) stay on their CLI; **children are always andrewcode processes**. Inject a `runner`/`spawn_fn` in tests — never require andrewcode to be installed.
    ```
    # Hive Board (when FUSION_BOARD is set) — always prints JSON:
-   python -m fusion_swarm.board --db "$FUSION_BOARD" register --id <id> --role worker --provider andrewcode --model "$FUSION_ANDREWCODE_MODEL"
+   python -m fusion_swarm.board --db "$FUSION_BOARD" register --id <id> --role worker --provider andrewcode --model <resolved-model>
    python -m fusion_swarm.board --db "$FUSION_BOARD" poll --agent "$FUSION_AGENT_ID"
    python -m fusion_swarm.board --db "$FUSION_BOARD" post --from "$FUSION_AGENT_ID" --body "..." --channel hive
 
@@ -69,11 +77,11 @@ MetaLoop is a **centralized plan-and-execute organization with a Main Strategic 
    # Tests: inject spawn_fn / runner; do not shell andrewcode.
 
    # Classic captain dispatch still allowed (proposal-mode adapters):
-   bash "$FUSION_PLUGIN_ROOT/scripts/fusion.sh" dispatch opencode <prompt> <out> "$FUSION_OPENCODE_MODEL" high "$REPO"   # expert B (GLM 5.2)
-   bash "$FUSION_PLUGIN_ROOT/scripts/fusion.sh" dispatch grok     <prompt> <out> "$FUSION_GROK_MODEL"  ""   "$REPO"     # expert A (Grok 4.5)
-   bash "$FUSION_PLUGIN_ROOT/scripts/fusion.sh" dispatch agy      <p1>     <o1>  "Gemini 3.5 Flash (High)" "" "$REPO"   # fast A (agy session 1)
-   bash "$FUSION_PLUGIN_ROOT/scripts/fusion.sh" dispatch agy      <p2>     <o2>  "Gemini 3.5 Flash (High)" "" "$REPO"   # fast B (agy session 2)
-   bash "$FUSION_PLUGIN_ROOT/scripts/fusion.sh" dispatch andrewcode <prompt> <out> "$FUSION_ANDREWCODE_MODEL" xhigh "$REPO"  # nested-preferred worker
+   bash "$FUSION_PLUGIN_ROOT/scripts/fusion.sh" dispatch opencode <prompt> <out> "${FUSION_OPENCODE_MODEL:-}" "" "$REPO" worker metaloop
+   bash "$FUSION_PLUGIN_ROOT/scripts/fusion.sh" dispatch grok     <prompt> <out> "${FUSION_GROK_MODEL:-}" "" "$REPO" worker metaloop
+   bash "$FUSION_PLUGIN_ROOT/scripts/fusion.sh" dispatch agy      <p1>     <o1>  "${FUSION_AGY_MODEL:-}" "" "$REPO" collector metaloop   # fast A (agy session 1)
+   bash "$FUSION_PLUGIN_ROOT/scripts/fusion.sh" dispatch agy      <p2>     <o2>  "${FUSION_AGY_MODEL:-}" "" "$REPO" collector metaloop   # fast B (agy session 2)
+   bash "$FUSION_PLUGIN_ROOT/scripts/fusion.sh" dispatch andrewcode <prompt> <out> "${FUSION_ANDREWCODE_MODEL:-}" "" "$REPO" worker metaloop
    ```
    Each worker returns **WorkerResult** JSON. Workers use **proposal mode**: they return patches/artifacts; the host applies selected work in the real checkout. (Omit the `$REPO` arg for a blind, repo-less task.) Nested children post progress on the board and **NEVER talk to the human**.
 

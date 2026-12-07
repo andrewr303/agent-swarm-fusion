@@ -47,7 +47,7 @@ def cli_synthesize(
         f"INDEPENDENT ANSWERS:\n{blocks}\n\n"
         f"Write the single best synthesized answer now."
     )
-    return dispatch(aggregator, prompt, model=model, effort=effort)
+    return dispatch(aggregator, prompt, model=model, effort=effort, role="synthesizer")
 
 
 def pick_aggregator(providers: list[str], prefer: str = "codex") -> str:

@@ -165,8 +165,8 @@ class TestReadmeHiveSection(unittest.TestCase):
         self.assertIn("hard constraints", self.text.lower())
         self.assertIn("SwarmSpec", self.text)
         self.assertIn("SpawnLimits", self.text)
-        self.assertIn("gpt-6-astra", self.text)
-        self.assertIn("Fable 5.1", self.text)
+        self.assertIn("Current premium model in the seat", self.text)
+        self.assertIn("Current eligible Fable model", self.text)
 
     def test_mode_tables_keep_original_six(self):
         self.assertIn("## Collaboration modes", self.text)

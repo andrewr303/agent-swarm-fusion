@@ -70,6 +70,8 @@ cmd_dispatch() {
     return 3
   fi
   local adapter; adapter="$(adapter_for "$prov")" || { echo "[fusion] unknown provider '$prov'" >&2; return 2; }
+  export FUSION_MODEL_ROLE="${7:-${FUSION_MODEL_ROLE:-worker}}"
+  export FUSION_INVOKED_MODE="${8:-${FUSION_INVOKED_MODE:-}}"
   # A MetaLoop worker gets a repo to snapshot for READ context (proposal mode).
   # Pass it both positionally and via env so adapters can resolve either.
   [ -n "$workspace" ] && export FUSION_WORKER_REPO="$workspace"
@@ -84,6 +86,15 @@ cmd_dispatch() {
   fi
 }
 
+panel_board() {
+  local py="${FUSION_PYTHON:-}"
+  if [ -z "$py" ]; then
+    py="$(command -v python3 || command -v python || command -v py)" || return 0
+  fi
+  PYTHONPATH="$DIR/../python${PYTHONPATH:+:$PYTHONPATH}" PYTHONUTF8=1 \
+    "$py" -m fusion_swarm.panel_board "$@"
+}
+
 # Fan out a panel concurrently. Each panelist writes to <out_dir>/<prov>.out.
 # Prints a status line per provider and a manifest. Embodies absent≠agreement:
 # a provider that fails/times out is reported absent, never silently merged.
@@ -91,6 +102,7 @@ cmd_panel() {
   local pf="${1:?usage: panel <prompt_file> <out_dir> [csv_providers]}"
   local out_dir="${2:?missing out_dir}"
   local csv="${3:-}"
+  local mode="${4:-panel}"
   mkdir -p "$out_dir"
 
   local providers
@@ -103,13 +115,29 @@ cmd_panel() {
   local manifest="$out_dir/manifest.txt"; : > "$manifest"
   local pids=()
   local prov
+  local board_dir=""
+  local board_providers=()
+  if [ -n "${FUSION_SWARMBOARD_COMMAND:-}${FUSION_SWARMBOARD_ROOT:-}" ] || command -v swarmboard >/dev/null 2>&1; then
+    for prov in $providers; do
+      [ "$prov" = "$FUSION_HOST" ] && continue
+      adapter_for "$prov" >/dev/null 2>&1 && board_providers+=("$prov")
+    done
+    if [ "${#board_providers[@]}" -gt 0 ]; then
+      board_dir="$(mktemp -d "${TMPDIR:-/tmp}/fusion-panel.XXXXXX")" || board_dir=""
+      if [ -n "$board_dir" ]; then
+        panel_board prepare "$mode" "$pf" "$board_dir" "${board_providers[@]}" || true
+      fi
+    fi
+  fi
   for prov in $providers; do
     [ "$prov" = "$FUSION_HOST" ] && { echo "$prov:host-native" >> "$manifest"; continue; }
     adapter_for "$prov" >/dev/null 2>&1 || { echo "$prov:unknown" >> "$manifest"; continue; }
     local of="$out_dir/$prov.out"
     local sf="$out_dir/$prov.status"
+    local worker_pf="$pf"
+    [ -n "$board_dir" ] && [ -f "$board_dir/$prov.prompt" ] && worker_pf="$board_dir/$prov.prompt"
     date +%s > "$out_dir/$prov.start"
-    ( bash "$(adapter_for "$prov")" "$pf" "$of" >/dev/null 2>"$out_dir/$prov.log"; echo $? > "$sf" ) &
+    ( bash "$(adapter_for "$prov")" "$worker_pf" "$of" >/dev/null 2>"$out_dir/$prov.log"; echo $? > "$sf" ) &
     pids+=("$!")
   done
 
@@ -138,6 +166,11 @@ cmd_panel() {
     echo "$prov:$status sec=$ms"
     echo "$prov:$status:$ms" >> "$manifest"
   done
+  if [ -n "$board_dir" ]; then
+    panel_board settle "$board_dir" "$out_dir" || true
+    rm -f "$board_dir"/*.prompt "$board_dir/state.json"
+    rmdir "$board_dir" 2>/dev/null || true
+  fi
 }
 
 # Scoping huddle: the panel collectively advises on APPROACH before any mode is
@@ -153,7 +186,7 @@ cmd_huddle() {
     echo "In under 120 words: (1) how would you frame or decompose this; (2) which collaboration style fits best — independent panel, structured debate, multi-round council, parallel division of labor (swarm), or whether a single model already suffices; (3) the biggest risk or blind spot to watch. Be concrete."
   } > "$mp"
   echo "[fusion] huddle: panel advising on approach (not solving yet) → $out_dir" >&2
-  cmd_panel "$mp" "$out_dir" "$csv"
+  cmd_panel "$mp" "$out_dir" "$csv" huddle
 }
 
 case "${1:-help}" in
@@ -171,18 +204,18 @@ case "${1:-help}" in
     . "$DIR/../config/defaults.env" 2>/dev/null || true
     echo "Fusion default panel (orchestrator = in-context host: \$FUSION_HOST=$FUSION_HOST):"
     printf '  %-11s %-32s %-16s %s\n' \
-      "codex"    "${FUSION_CODEX_MODEL:-gpt-5.6-sol}"        "effort ${FUSION_CODEX_EFFORT:-xhigh}"        "(OpenAI — dispatchable unless FUSION_HOST=codex)" \
-      "kimi"     "${FUSION_KIMI_MODEL:-azure/kimi-k3}"       ""                                            "(Moonshot)" \
-      "opencode" "${FUSION_OPENCODE_MODEL:-}"                "variant ${FUSION_OPENCODE_VARIANT:-xhigh}"   "(OpenCode)" \
-      "grok"     "${FUSION_GROK_MODEL:-grok-4.5}"            "web-search on"                               "(xAI)" \
-      "copilot"  "${FUSION_COPILOT_MODEL:-}"                 ""                                            "(GitHub Copilot)" \
-      "andrewcode" "${FUSION_ANDREWCODE_MODEL:-meta/muse-spark-1.3-contributor}" "effort ${FUSION_ANDREWCODE_EFFORT:-xhigh}" "(AndrewCode — nested hive workers)"
+      "codex"    "${FUSION_CODEX_MODEL:-auto (role + provider catalog)}"        "effort ${FUSION_CODEX_EFFORT:-xhigh}"        "(OpenAI — dispatchable unless FUSION_HOST=codex)" \
+      "kimi"     "${FUSION_KIMI_MODEL:-auto (role + provider catalog)}"       ""                                            "(Moonshot)" \
+      "opencode" "${FUSION_OPENCODE_MODEL:-auto (role + provider catalog)}"                "variant ${FUSION_OPENCODE_VARIANT:-xhigh}"   "(OpenCode)" \
+      "grok"     "${FUSION_GROK_MODEL:-auto (role + provider catalog)}"            "web-search on"                               "(xAI)" \
+      "copilot"  "${FUSION_COPILOT_MODEL:-auto (role + provider catalog)}"                 ""                                            "(GitHub Copilot)" \
+      "andrewcode" "${FUSION_ANDREWCODE_MODEL:-auto (role + provider catalog)}" "effort ${FUSION_ANDREWCODE_EFFORT:-xhigh}" "(AndrewCode — nested hive workers)"
     echo ""
     echo "MetaLoop participants (fusion:metaloop):"
     printf '  %-9s %-32s %-16s %s\n' \
-      "fable"    "${FUSION_FABLE_MODEL:-fable}"              "CEO / advisor"  "(Anthropic; frames every run first — never a worker/vote)" \
-      "codex"    "${FUSION_CODEX_MODEL:-gpt-5.6-sol}"        "CHIEF OPERATOR" "(dispatched: plan, adjudicate, integration review)" \
-      "agy x2"   "${FUSION_AGY_MODEL:-gemini-3.6-flash-high}" "fast tier"     "(Antigravity CLI; two sessions = one gemini family)"
+      "fable"    "${FUSION_FABLE_MODEL:-auto (role + provider catalog)}"              "CEO / advisor"  "(Anthropic; frames every run first — never a worker/vote)" \
+      "codex"    "${FUSION_CODEX_MODEL:-auto (role + provider catalog)}"        "CHIEF OPERATOR" "(dispatched: plan, adjudicate, integration review)" \
+      "agy x2"   "${FUSION_AGY_MODEL:-auto (role + provider catalog)}" "fast tier"     "(Antigravity CLI; two sessions = one gemini family)"
     echo "  opencode/grok serve as MetaLoop EXPERT-tier workers. copilot is NOT a MetaLoop worker."
     echo "  Nested hive workers are always andrewcode processes (FUSION_ANDREWCODE_AUTO=1 → --auto -y)."
     ;;

@@ -14,9 +14,9 @@ from .modifiers import parse_confidence
 
 # cheap → mid → strong. Effort is what each adapter understands.
 DEFAULT_TIERS = [
-    {"label": "cheap", "provider": "opencode", "effort": "minimal"},
-    {"label": "mid", "provider": "codex", "effort": "medium"},
-    {"label": "strong", "provider": "codex", "effort": "xhigh"},
+    {"label": "cheap", "provider": "opencode", "effort": "minimal", "role": "economy"},
+    {"label": "mid", "provider": "codex", "effort": "medium", "role": "worker"},
+    {"label": "strong", "provider": "codex", "effort": "xhigh", "role": "premium"},
 ]
 
 
@@ -33,7 +33,8 @@ def run(task, tiers=None, gate_cmd=None, cwd=None, confidence_threshold=0.7, tim
                 f"Diagnose the underlying cause and fix it."
             )
         prompt += "\n\nEnd with a line 'CONFIDENCE: <0-1>'."
-        r = dispatch(t["provider"], prompt, effort=t.get("effort", ""), timeout=timeout)
+        r = dispatch(t["provider"], prompt, model=t.get("model", ""), effort=t.get("effort", ""),
+                     role=t.get("role", "worker"), timeout=timeout)
         last = r
         conf = parse_confidence(r.text)
         gate = run_gate(gate_cmd, cwd=cwd) if gate_cmd else {"passed": None, "skipped": True}

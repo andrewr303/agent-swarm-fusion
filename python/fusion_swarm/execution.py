@@ -15,7 +15,8 @@ from pathlib import Path
 from .mailbox import BoardError, envelope_fingerprint, json_object, positive_int, positive_number
 from .host_runtime import CapabilityUnavailable
 from .scope import inspect_changes, snapshot
-from .sidekick import TaskBrief, WorkerReport, scoped_path, worker_prompt
+from .sidekick import TaskBrief, WorkerReport, scoped_path, swarmboard_profiles, worker_prompt
+from .swarmboard import Swarmboard, SwarmboardError
 
 EXECUTION_SCHEMA = """
 CREATE TABLE IF NOT EXISTS swarm_runs (
@@ -44,6 +45,10 @@ CREATE TABLE IF NOT EXISTS run_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT NOT NULL REFERENCES swarm_runs(id),
     actor TEXT NOT NULL, action TEXT NOT NULL, version INTEGER NOT NULL,
     details TEXT NOT NULL, created_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS swarmboard_runs (
+    run_id TEXT PRIMARY KEY REFERENCES swarm_runs(id), binding TEXT NOT NULL,
+    task_ids TEXT
 );
 """
 ACTIVE_RUNTIME_STATES = ("requested", "claimed", "dispatched", "started", "working", "waiting-input", "uncertain")
@@ -157,7 +162,69 @@ class ExecutionMixin:
             self._conn.execute("UPDATE swarm_runs SET deadline_at=? WHERE id=?", (now + limits["timeout_seconds"], run_id))
             return self.run_status(agent_id, run_id)
 
-    def dispatch_actions(self, agent_id: str, run_id: str) -> list[dict]:
+    def _swarmboard_run(self, plan: dict, profiles: dict[str, str]) -> dict:
+        run_id = plan["run_id"]
+        with self._lock:
+            row = self._conn.execute("SELECT binding, task_ids FROM swarmboard_runs WHERE run_id=?", (run_id,)).fetchone()
+        lead = profiles[plan["lead"]]
+        namespace = hashlib.sha256(f"{Path(self.path).resolve()}\0{run_id}".encode()).hexdigest()[:20]
+        channel = f"swarms/{namespace}"
+        try:
+            selected = Swarmboard.discover()
+            if selected is None:
+                return {"status": "unavailable", "reason": "Swarmboard is disabled or missing"}
+            if row is None:
+                selected = selected.pin(lead)
+                identity = selected.call(lead, "me")
+                board_id = identity.get("boardId")
+                if not isinstance(board_id, str) or not board_id or identity.get("writable") is not True:
+                    raise SwarmboardError("Swarmboard is missing a writable board identity")
+                pin = {"argv": list(selected.argv), "options": list(selected.options()), "board_id": board_id}
+                with self._transaction():
+                    self._conn.execute("INSERT OR IGNORE INTO swarmboard_runs(run_id,binding) VALUES (?,?)",
+                                       (run_id, json_object(pin, "Swarmboard binding")))
+                    row = self._conn.execute("SELECT binding, task_ids FROM swarmboard_runs WHERE run_id=?", (run_id,)).fetchone()
+            pin = json.loads(row["binding"])
+            selected = Swarmboard(tuple(pin["argv"]), tuple(pin["options"]))
+            if selected.call(lead, "me").get("boardId") != pin["board_id"]:
+                raise SwarmboardError("The Swarmboard identity changed after run binding")
+            mode = plan.get("strategy", {}).get("communication")
+            general = f"{channel}/general" if mode in {"peer-consultation", "board-mediated"} else ""
+            work = f"{channel}/work"
+            if row["task_ids"] is None:
+                selected.ensure_channel(lead, work, "tasks")
+                if general:
+                    selected.ensure_channel(lead, general, "chat")
+                actors = {}
+                jobs = {job["id"]: job for job in plan["jobs"]}
+                keys = {job_id: f"j{i}" for i, job_id in enumerate(jobs, start=1)}
+                tasks = []
+                for wave in plan["waves"]:
+                    for job_id in wave:
+                        brief = jobs[job_id]
+                        profile = profiles[brief["assigned_to"]]
+                        if profile not in actors:
+                            actor = selected.call(profile, "me").get("actor")
+                            if not isinstance(actor, str) or not actor:
+                                raise SwarmboardError("Swarmboard did not identify the assigned agent")
+                            actors[profile] = actor
+                        key = keys[job_id]
+                        tasks.append({"key": key, "text": f"Fusion job {key}. Use the native worker brief for scope.",
+                                      "for": actors[profile], "noSync": True, "labels": {"fusion.job": key},
+                                      "needs": [{"key": keys[dep]} for dep in brief["dependencies"]]})
+                ids = selected.create_tasks(lead, work, key=f"fusion-{namespace}", tasks=tasks)
+                task_ids = {job_id: ids[key] for job_id, key in keys.items()}
+                with self._transaction():
+                    self._conn.execute("UPDATE swarmboard_runs SET task_ids=? WHERE run_id=?",
+                                       (json_object(task_ids, "Swarmboard tasks"), run_id))
+            else:
+                task_ids = json.loads(row["task_ids"])
+        except SwarmboardError as exc:
+            return {"status": "unavailable", "reason": str(exc)}
+        return {**pin, "status": "ready", "general": general, "work": work,
+                "private": mode == "blind-proposals", "task_ids": task_ids}
+
+    def dispatch_actions(self, agent_id: str, run_id: str, swarmboard: bool = False) -> list[dict]:
         """Persist actions before host calls. Re-reading returns the same ticket."""
         self.expire_tasks()
         # Hashing a workspace can be slow. Keep it outside the mailbox write lock.
@@ -166,6 +233,7 @@ class ExecutionMixin:
             if run_pre["state"] != "active":
                 return []
             plan = self._plan_unlocked(run_id)
+            profiles = swarmboard_profiles(plan, str(self.path), plan.get("swarmboard_host", run_pre["host"]))
             active_pre = self._conn.execute(
                 "SELECT worker_id FROM runtime_jobs WHERE run_id=? AND state IN (" + ",".join("?" for _ in ACTIVE_RUNTIME_STATES) + ")",
                 (run_id, *ACTIVE_RUNTIME_STATES),
@@ -187,6 +255,12 @@ class ExecutionMixin:
                 candidates.append(brief_pre)
                 occupied_pre.add(brief_pre["assigned_to"])
                 capacity_pre -= 1
+        # Swarmboard is an external service boundary. Never hold the HiveBoard write
+        # transaction during CLI calls, and never use its claims to authorize edits.
+        sharing = None
+        deadline = run_pre["deadline_at"] or run_pre["created_at"] + run_pre["bounds"]["timeout_seconds"]
+        if swarmboard and candidates and time.time() < deadline:
+            sharing = self._swarmboard_run(plan, profiles)
         exclusions = [
             str(self.path),
             str(self.path) + "-wal",
@@ -231,6 +305,10 @@ class ExecutionMixin:
                 started = self.start_task(brief.assigned_to, brief.id,
                                           lease_seconds=run["bounds"]["timeout_seconds"] + 120)
                 ticket = hashlib.sha256(f"{run_id}:{brief.id}:{started['attempt']}".encode()).hexdigest()[:32]
+                route = sharing
+                if sharing and sharing["status"] == "ready":
+                    route = {key: value for key, value in sharing.items() if key != "task_ids"}
+                    route["task_id"] = sharing["task_ids"][brief.id]
                 packet = {"ticket_id": ticket, "run_id": run_id, "task_id": brief.id, "attempt": started["attempt"],
                     "worker_id": brief.assigned_to, "model": by_seat[brief.assigned_to]["model"], "host": run["host"],
                     "workspace": brief.workspace, "writes": brief.writes,
@@ -238,7 +316,11 @@ class ExecutionMixin:
                     "candidate_binding": started.get("candidate_binding"),
                     "dependency_bindings": started.get("dependency_bindings", []),
                     "report_path": str(Path(self.path).parent / "runtime" / run_id / (ticket + ".report.json")),
-                    "prompt": worker_prompt(brief, lead_id=agent_id, peers=plan["coordination_peers"][brief.assigned_to], board_path=str(Path(self.path).resolve()))}
+                    "swarmboard_profile": profiles[brief.assigned_to], "swarmboard_lead": profiles[agent_id],
+                    "prompt": worker_prompt(brief, lead_id=agent_id, peers=plan["coordination_peers"][brief.assigned_to],
+                                            board_path=str(Path(self.path).resolve()), profiles=profiles, swarmboard=route)}
+                if route is not None:
+                    packet["swarmboard"] = route
                 now = time.time()
                 self._conn.execute("INSERT INTO runtime_jobs(ticket_id,run_id,task_id,attempt,worker_id,requested_model,host,state,baseline,packet,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                     (ticket, run_id, brief.id, started["attempt"], brief.assigned_to, packet["model"], run["host"], "requested",

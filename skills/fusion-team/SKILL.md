@@ -25,12 +25,20 @@ no implicit paid CLI, Claude-backed provider or invented replacement roster.
    axes from the [swarm runtime](../../docs/SWARM_RUNTIME.md). `form` controls
    dependencies and communication peers; `leadership` independently controls who
    owns technical decisions. Preserve explicit dependencies even when the shape
-   adds edges. Strategy composition can select communication/role bindings,
+   adds edges. For new coding runs with producer/consumer dependencies, use
+   `strategy.communication: dependency-handoff` to let adjacent owners ask
+   each other questions and send evidence directly in either direction. Blind
+   council rounds use their existing private proposal routing. Strategy composition can select communication/role bindings,
    stages, isolation, review and actual run bounds. Use `strategies workflow` for
    the six fully specified coding templates. Use a ring's explicit `rounds` for bounded iteration. Council
    proposers are read-only; preserve disagreements and missing evidence in the
    final adjudication instead of counting absent workers as agreement.
-3. Build a `TeamSpec` from the live selected native roster. Declare each job's exact
+3. Build a `TeamSpec` from the live selected native roster. Keep the current host
+   model and effort. When the user delegates worker selection, use current models
+   exposed by that host. Prefer a capable mid-tier for ordinary development,
+   a lightweight model for simple retrieval, and a high-tier model for complex
+   integration or review. Preserve explicit user selections and any limits of the
+   chosen form. Write resolved model IDs into the spec. Declare each job's exact
    paths, output, checks, dependencies and success criteria. Partition independent
    writes; serialize overlapping paths. The compiler rejects cycles, unknown seats,
    out-of-workspace paths and unordered write collisions.
@@ -50,6 +58,12 @@ no implicit paid CLI, Claude-backed provider or invented replacement roster.
    [fusion-sidekick](../fusion-sidekick/SKILL.md), honoring the chosen leadership.
    Dispatch only ready jobs, one active task per worker context unless the host
    explicitly supports independent sessions. Use the roster model unchanged.
+   Call `dispatch_actions` with `swarmboard: true` to publish the native task
+   graph to Agent Board (Swarmboard). During live dispatch, use the ticket's
+   `swarmboard_lead` for your inbox and `swarmboard_profile` for the worker. Pass
+   the complete prompt with its board task ID and permitted peers. If setup is
+   unavailable, report the reason and use the Fusion mailbox. Check for replies
+   before integrating. Use the native handle to establish completion.
 6. For mesh/blackboard work use the prepared shared context namespace and versioned
    `context_get`/`context_set` values for interface contracts and decision records.
    Route typed `send_message` envelopes to the prepared peers; the versioned API

@@ -20,9 +20,11 @@ import threading
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 from typing import Any, Callable
 
+from .coordination import FormCoordination
 from .journal import Journal, write_atomic
 from .ledger import ReliabilityLedger
 
@@ -494,11 +496,11 @@ class FormResult:
         return dataclasses.asdict(self)
 
 
-def default_dispatch() -> Callable:
+def default_dispatch(mode: str | None = None) -> Callable:
     """Lazily resolve ``spawn.run_provider`` (owned by sp-fix)."""
     try:
         from .. import spawn
-        return spawn.run_provider
+        return partial(spawn.run_provider, mode=mode) if mode else spawn.run_provider
     except (ImportError, AttributeError) as exc:
         raise FormError("invalid_input", f"spawn.run_provider is not available: {exc}") from exc
 
@@ -529,7 +531,7 @@ class FormContext:
                  budget: Budget | None = None, cancel: CancelToken | None = None, dispatch_fn: Callable | None = None,
                  ledger: ReliabilityLedger | None = None, verifier: Verifier | None = None,
                  monotonic: Callable[[], float] = time.monotonic, max_workers: int = 8,
-                 params: dict | None = None):
+                 params: dict | None = None, coordinate: bool = False):
         self.form = form
         self.run_id = run_id or new_run_id(form)
         if not _RUN_ID_RE.match(self.run_id):
@@ -540,6 +542,7 @@ class FormContext:
         self.budget = (budget or Budget()).start()
         self.cancel = cancel or CancelToken()
         self.dispatch_fn = dispatch_fn
+        self.coordination = FormCoordination(form) if coordinate else None
         self.ledger = ledger if ledger is not None else ReliabilityLedger()
         self.verifier = verifier
         self.monotonic = monotonic
@@ -574,7 +577,7 @@ class FormContext:
     def _resolve_dispatch(self) -> Callable:
         with self._lock:
             if self.dispatch_fn is None:
-                self.dispatch_fn = default_dispatch()
+                self.dispatch_fn = default_dispatch(self.form)
             return self.dispatch_fn
 
     # -- single call ----------------------------------------------------------------------------------------
@@ -589,17 +592,20 @@ class FormContext:
             return self._synthetic(spec, "budget")
         fn = self._resolve_dispatch()
         index = self._next_index()
+        seat, brief = self.coordination.start(spec.provider, index) if self.coordination else (None, "")
         timeout: float | None = spec.timeout
         seconds = self.budget.remaining()["seconds"]
         if seconds is not None:
             timeout = max(0.001, min(timeout, seconds)) if timeout is not None else max(0.001, seconds)
-        self.journal.append("call.start", key=spec.key, provider=spec.provider, role=spec.role)
+        board_link = {"swarmboard": {"profile": seat.profile, "task_id": seat.task_id}} if seat else {}
+        self.journal.append("call.start", key=spec.key, provider=spec.provider, role=spec.role, **board_link)
         kwargs: dict[str, Any] = {"role": spec.role, "cwd": spec.cwd, "timeout": timeout}
         if _accepts(fn, "cancel"):
             kwargs["cancel"] = token
         started = self.monotonic()
         try:
-            raw = fn(spec.provider, spec.prompt, **kwargs)
+            prompt = spec.prompt + "\n\n" + brief if brief else spec.prompt
+            raw = {"ok": False, "status": "cancelled"} if token.is_set() else fn(spec.provider, prompt, **kwargs)
         except Exception as exc:  # noqa: BLE001 - provider failure must not crash a form
             raw = {"ok": False, "output": f"{type(exc).__name__}: {exc}", "status": "error"}
         elapsed = max(0.0, self.monotonic() - started)
@@ -643,6 +649,8 @@ class FormContext:
         self.journal.append("call.end", key=spec.key, provider=spec.provider, status=status, ok=ok,
                             elapsed_s=round(elapsed, 3), tokens=tokens, output_ref=ref,
                             output_sha256=hashlib.sha256(output.encode("utf-8", errors="replace")).hexdigest())
+        if seat is not None:
+            self.coordination.settle(seat, status)
         return result
 
     # -- parallel calls -------------------------------------------------------------------------------------
@@ -752,6 +760,9 @@ class FormContext:
                  "tokens": self.budget.tokens_used, "elapsed_s": round(elapsed, 3), "best": best,
                  "end_seq": end.get("seq")}
         self.journal.checkpoint(state)
+        coordination = self.coordination.receipt() if self.coordination else None
+        if coordination is not None:
+            extra["swarmboard"] = coordination
         result = FormResult(form=self.form, run_id=self.run_id, status=status, winner=winner,
                             candidates=list(candidates), rounds=rounds, stop_reason=stop_reason,
                             calls=self.budget.calls_used, tokens=self.budget.tokens_used,

@@ -642,7 +642,7 @@ Stops: `verdict` (a current verdict and no open question), `max_cycles`, `stalle
 
 `extra`: `entries`, `activations` (cycle, rule, role, provider, added ids, hash, repeats), `hash`, `latest_decision`, and `mirror` when a port was given.
 
-**`--channel` has no effect from the CLI.** The form mirrors entries into a board thread only when a `BoardPort` object (`port`) is supplied, and the CLI has no flag for it. Mirroring is a library feature (the label `fusion.bb_kind` marks each mirrored entry). See [VBOARD.md](VBOARD.md) for ports.
+Add `--swarmboard-as <profile>` to publish the question and each role's accepted entries to one thread while the form runs. Use `--channel repos/app/dev` to select an audience or use the default run-specific channel. The installed Swarmboard CLI resolves the board using its normal configuration. Each reply carries its role, citations and `fusion.bb_kind` label. The result's `extra.mirror` records the thread ID, delivered count and any errors. Library callers can also pass a board port. [Swarmboard setup](VBOARD.md) · [Board ports](VBOARD_REFERENCE.md)
 
 Offline check, one provider per role:
 

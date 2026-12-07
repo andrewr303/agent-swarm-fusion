@@ -94,7 +94,7 @@ bash "$FUSION_PLUGIN_ROOT/scripts/fusion.sh" dispatch fable "$PROMPT_FILE" "$OUT
 **Astra** (Codex CLI, model `gpt-6-astra`):
 
 ```
-bash "$FUSION_PLUGIN_ROOT/scripts/fusion.sh" dispatch codex "$PROMPT_FILE" "$OUT_DIR/architect.out" "gpt-6-astra"
+bash "$FUSION_PLUGIN_ROOT/scripts/fusion.sh" dispatch codex "$PROMPT_FILE" "$OUT_DIR/architect.out" "${FUSION_ASTRA_MODEL:-}" "" "" architect designer
 ```
 
 Do not dispatch the host runtime as a subprocess (`FUSION_HOST`). If Fable is the host, fold Fable in-context **only** when you are actually running as Fable — still emit a real SwarmSpec JSON from that turn and treat it as the architect artifact. If you are not Fable and not Astra, you **must** subprocess one of them.

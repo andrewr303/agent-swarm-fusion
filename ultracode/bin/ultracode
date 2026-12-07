@@ -343,9 +343,15 @@ if [[ "${UC_SELECTOR:-1}" != "0" && -f "$SELECTOR" ]]; then
 fi
 
 HAS_MODEL_ARG=0
+HAS_APPEND_ARG=0
 for arg in "$@"; do
+  if [[ "$arg" == --append-system-prompt || "$arg" == --append-system-prompt=* || "$arg" == --append-system-prompt-file || "$arg" == --append-system-prompt-file=* ]]; then HAS_APPEND_ARG=1; fi
   if [[ "$arg" == "--model" || "$arg" == --model=* ]]; then HAS_MODEL_ARG=1; fi
 done
+
+if [[ $HAS_APPEND_ARG -eq 0 ]] && command -v swarmboard >/dev/null 2>&1; then
+  set -- --append-system-prompt "$(cat "$REPO/docs/SWARMBOARD.md")" "$@"
+fi
 
 echo "Launching Claude Code (UltraCode). Use /model anytime to change backend."
 if [[ -n "$SELECTED_MODEL" && $HAS_MODEL_ARG -eq 0 ]]; then

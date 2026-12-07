@@ -31,6 +31,16 @@ In Codex, resolve `FUSION_PLUGIN_ROOT` from this loaded `SKILL.md` path: it is
 two directories above `skills/fusion/SKILL.md`. Invoke backend scripts by
 absolute path and keep the user's project directory as the command CWD.
 
+For multi-agent work, use Swarmboard from the local Agent Board installation.
+Read the lead inbox and the repository's `dev` and `work` channels before
+dispatch. Give each worker and nested worker its own profile, board task,
+permitted peer addresses, and the verification it owes. Pass those details
+through the formation's dispatch procedure. Workers check their inbox on
+intake, before acting on dependencies, and before reporting. Use task replies
+for milestones and evidence, direct messages for peer questions, and inbox
+waits for pending replies. Preserve the formation's visibility rules during
+blind rounds. See [Swarmboard setup and handoffs](../../docs/VBOARD.md).
+
 Keep the selected host model and explicit worker roster. Native coding modes
 use live native workers; planning/preparation does not execute them. Never
 substitute a CLI or invoke Claude/Fable without an explicit user request.

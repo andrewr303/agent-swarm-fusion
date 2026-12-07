@@ -5,6 +5,7 @@ import dataclasses
 import json
 import os
 import random
+import shutil
 import signal
 import subprocess
 import sys
@@ -22,7 +23,8 @@ sys.path.insert(0, str(ROOT / "python"))
 from fusion_swarm import forms
 from fusion_swarm.forms import auction, blackboard, collab, journal, loop_until_dry, planner
 from fusion_swarm.forms.ledger import ReliabilityLedger
-from fusion_swarm.forms.runtime import FormContext, Verdict
+from fusion_swarm.forms.runtime import CallSpec, FormContext, Verdict
+from fusion_swarm.swarmboard import Swarmboard
 from fusion_swarm.vboard.port import LocalEngineAdapter
 
 
@@ -145,6 +147,75 @@ class FormsC(unittest.TestCase):
         thread = port.read(result.extra["mirror"]["root_id"])
         labels = [message["labels"]["fusion.bb_kind"] for message in [thread["message"], *thread["replies"]]]
         self.assertEqual(labels, ["question", "claim", "evidence", "decision", "verdict"])
+
+    @unittest.skipUnless(shutil.which("swarmboard"), "Swarmboard CLI is optional")
+    def test_blackboard_cli_streams_role_entries_to_one_swarmboard_thread(self):
+        fixture = self.root / "roles.json"
+        scripts = self._blackboard_scripts()
+        fixture.write_text(json.dumps(scripts), encoding="utf-8")
+        # Explicit file mode and a fresh home keep this independent of any live agent session.
+        env = {key: value for key, value in os.environ.items()
+               if not key.startswith(("SWARMBOARD_", "BOARD_", "FUSION_"))}
+        env.update(self.env, FUSION_FORMS_FAKE_DISPATCH=str(fixture), HOME=str(self.home),
+                   SWARMBOARD_MODE="file", SWARMBOARD_DB=str(self.root / "peer.db"))
+        with mock.patch.dict(os.environ, env, clear=True):
+            result = self._cli("run", "bb", "--task", "Which store?", "--providers", ",".join(scripts),
+                               "--swarmboard-as", "codex-form-1", "--channel", "repos/test/dev")
+            mirror = result["extra"]["mirror"]
+            self.assertEqual(mirror["errors"], [])
+            thread = json.loads(subprocess.check_output(
+                ["swarmboard", "read", mirror["root_id"], "--json", "--as", "claude-form-2"],
+                text=True, timeout=10, creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0))
+            messages = [thread["message"], *thread["replies"]]
+            self.assertEqual([msg["labels"]["fusion.bb_kind"] for msg in messages],
+                             ["question", "claim", "evidence", "decision", "verdict"])
+
+    def test_blackboard_keeps_entries_local_after_uncertain_root_write(self):
+        port = mock.Mock()
+        port.post.side_effect = TimeoutError("lost reply")
+        scripts = self._blackboard_scripts()
+        dispatch, _ = fake_dispatch(scripts)
+        result = blackboard.run("Which store?", roles={role: role for role in scripts}, port=port,
+                                ctx=self._context("uncertain", dispatch_fn=dispatch))
+        port.post.assert_called_once()
+        port.reply.assert_not_called()
+        self.assertEqual(result.extra["mirror"]["posted"], 0)
+        self.assertEqual(result.extra["entries"][-1]["kind"], "verdict")
+
+    @unittest.skipUnless(shutil.which("swarmboard"), "Swarmboard CLI is optional")
+    def test_runtime_form_seats_exchange_handoffs_on_scratch_swarmboard(self):
+        env = {key: value for key, value in os.environ.items()
+               if not key.startswith(("SWARMBOARD_", "BOARD_", "FUSION_SWARMBOARD"))}
+        env.update(SWARMBOARD_MODE="file", SWARMBOARD_DB=str(self.root / "forms-board.db"))
+        with mock.patch.dict(os.environ, env, clear=True):
+            dispatch, prompts = fake_dispatch({"codex": ["private first output"],
+                                               "claude": ["private second output"]})
+            ctx = self._context("mapreduce", dispatch_fn=dispatch, coordinate=True)
+            self.assertTrue(ctx.call(CallSpec("one", "codex", "private input one")).ok)
+            self.assertTrue(ctx.call(CallSpec("two", "claude", "private input two")).ok)
+            result = ctx.finish("ok", winner=None, candidates=[], rounds=1, stop_reason="complete")
+            first, second = result.extra["swarmboard"]["seats"]
+            self.assertNotEqual(first["profile"], second["profile"])
+            self.assertIn("@" + first["profile"], prompts[1][1])
+            board = Swarmboard.discover()
+            for seat in (first, second):
+                thread = board.call(seat["profile"], "tasks", "get", seat["task_id"])
+                self.assertEqual(thread["message"]["task"]["state"], "completed")
+                self.assertNotIn("private", json.dumps(thread))
+            for sender, recipient in ((first, second), (second, first)):
+                message = board.call(sender["profile"], "dm", recipient["profile"], "Fixture handoff")
+                inbox = board.call(recipient["profile"], "inbox")
+                self.assertTrue(any(notice["messageId"] == message["message"]["id"]
+                                    for notice in inbox["notifications"]))
+
+            dispatch, prompts = fake_dispatch({"codex": ["blind proposal"], "claude": ["blind judgment"]})
+            ctx = self._context("tournament", dispatch_fn=dispatch, coordinate=True)
+            ctx.call(CallSpec("one", "codex", "first proposal"))
+            ctx.call(CallSpec("two", "claude", "second proposal"))
+            result = ctx.finish("ok", winner=None, candidates=[], rounds=1, stop_reason="complete")
+            first = result.extra["swarmboard"]["seats"][0]
+            self.assertNotIn(first["profile"], prompts[1][1])
+            self.assertIn("Contact only the lead", prompts[1][1])
 
     def test_planner_table_rows(self):
         cases = [

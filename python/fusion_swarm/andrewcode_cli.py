@@ -40,7 +40,6 @@ def _default_entry() -> Path:
 ENTRY = _default_entry()
 ISOLATION_FLAGS = ("--disable-tools", "--ephemeral")
 DEFAULT_TIMEOUT_S = 600
-DEFAULT_MODEL = "gpt-6.1-sol"
 EFFORTS = frozenset(("off", "on", "none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"))
 CONTROL_GAP = (
     "AndrewCode CLI transport unavailable: verified tools-disabled, filesystem sandbox "
@@ -99,8 +98,8 @@ def final_text(raw: str) -> str:
     return final
 
 
-def model_aliases(text: str, provider: str = "codex") -> list[str]:
-    """Select only aliases owned by the requested OAuth provider, never secrets."""
+def model_aliases(text: str, provider: str | None = "codex") -> list[str]:
+    """Select configured aliases, restricted to an OAuth provider when specified."""
     try:
         models = json.loads(text).get("models", {})
     except (ValueError, AttributeError):
@@ -108,7 +107,8 @@ def model_aliases(text: str, provider: str = "codex") -> list[str]:
     if not isinstance(models, dict):
         return []
     return [alias for alias, spec in models.items()
-            if isinstance(alias, str) and isinstance(spec, dict) and spec.get("provider") == provider]
+            if isinstance(alias, str) and isinstance(spec, dict)
+            and (provider is None or spec.get("provider") == provider)]
 
 
 def _hidden_flags() -> int:

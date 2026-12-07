@@ -25,7 +25,7 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 prompt_file="${1:?usage: kimi.sh <prompt_file> <out_file> [model] [effort] [workspace]}"
 out_file="${2:?missing out_file}"
-model="${3:-${FUSION_KIMI_MODEL:-azure/kimi-k3}}"
+model="$(fusion_select_model kimi "${3:-}")" || exit $?
 # effort is passed as --thinking-effort only on the stream-json path (see below)
 effort="${4:-}"
 timeout_s="${FUSION_KIMI_TIMEOUT:-900}"

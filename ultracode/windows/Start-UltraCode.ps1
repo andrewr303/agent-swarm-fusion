@@ -358,12 +358,17 @@ foreach ($a in $args) {
     if ($a -eq "--model" -or $a.StartsWith("--model=")) { $HasModelArg = $true }
 }
 
+$BoardArgs = @()
+if ((Get-Command swarmboard -ErrorAction SilentlyContinue) -and
+    -not ($args -match '^--append-system-prompt(-file)?(=|$)')) {
+    $BoardArgs = @("--append-system-prompt", (Get-Content -LiteralPath (Join-Path $RepoRoot "docs/SWARMBOARD.md") -Raw))
+}
 Write-Host "Launching Claude Code (UltraCode). Use /model anytime to change backend." -ForegroundColor Green
 try {
     if ($SelectedModel -and -not $HasModelArg) {
-        & $Claude.Source --settings "$Settings" --model "$SelectedModel" @args
+        & $Claude.Source @BoardArgs --settings "$Settings" --model "$SelectedModel" @args
     } else {
-        & $Claude.Source --settings "$Settings" @args
+        & $Claude.Source @BoardArgs --settings "$Settings" @args
     }
 } finally {
     Write-Host "Claude exited. Releasing the UltraCode proxy."

@@ -260,7 +260,7 @@ class Supervisor:
         """Have the director decompose the task into subtasks."""
         provider_list = ", ".join(provs)
         prompt = _PLAN_PROMPT.format(task=task, providers=provider_list)
-        reply = dispatch(self.director, prompt, timeout=timeout)
+        reply = dispatch(self.director, prompt, timeout=timeout, role="director")
         if not reply.ok:
             return []
 
@@ -415,7 +415,7 @@ class Supervisor:
             f"OVERALL TASK: {task}\n\n" + "\n---\n".join(parts)
         )
 
-        reply = dispatch(self.aggregator, synthesis_prompt, timeout=timeout)
+        reply = dispatch(self.aggregator, synthesis_prompt, timeout=timeout, role="synthesizer")
         return reply.text if reply.ok else None
 
     # ------------------------------------------------------------------

@@ -11,7 +11,7 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$DIR/_common.sh"
 prompt_file="${1:?usage: codex.sh <prompt_file> <out_file> [model] [effort] [sandbox] [workspace]}"
 out_file="${2:?missing out_file}"
-model="${3:-${FUSION_CODEX_MODEL:-gpt-6.1-sol}}"
+model="$(fusion_select_model codex "${3:-}")" || exit $?
 effort="${4:-${FUSION_CODEX_EFFORT:-xhigh}}"
 sandbox="${5:-${FUSION_CODEX_SANDBOX:-workspace-write}}"
 fusion_export_identity

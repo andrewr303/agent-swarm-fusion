@@ -10,6 +10,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 
 from .adapter import Reply, available, dispatch, no_panel_result
+from .formation_board import FormationBoard
 from .synth import cli_synthesize, pick_aggregator
 
 ROLES = {
@@ -28,7 +29,7 @@ _QUESTION_GEN = (
 
 
 def _gen_questions(task, gen_cli):
-    out = dispatch(gen_cli, _QUESTION_GEN.format(task=task))
+    out = dispatch(gen_cli, _QUESTION_GEN.format(task=task), role="orchestrator")
     qs = {}
     if out.ok:
         for line in out.text.splitlines():
@@ -49,21 +50,36 @@ def run(task, providers=None, aggregator="codex", loops=1, timeout=None):
     transcript = []
     context = task
     last_by_role = {}
+    board = FormationBoard.open("heavy")
+    board_seats = {}
 
     for loop in range(1, int(loops) + 1):
         qs = _gen_questions(context, gen)
         assign = {role: provs[i % len(provs)] for i, role in enumerate(role_list)}
+        seats = {}
+        if board:
+            for index, role in enumerate(role_list, 1):
+                seat = board.prepare(assign[role], (loop - 1) * len(role_list) + index,
+                                     f"Heavy {role} round {loop}", key=f"round-{loop}-{role.lower()}")
+                if seat:
+                    seats[role] = seat
+            board_seats[str(loop)] = {role: {"profile": seat.profile, "task_id": seat.task_id}
+                                      for role, seat in seats.items()}
+
+        def run_role(role):
+            prompt = (
+                f"You are the {role} agent in a deep-analysis swarm. {ROLES[role]}\n\n"
+                f"Your question: {qs[role]}\n\nAnswer thoroughly, with evidence and stated confidence."
+            )
+            seat = seats.get(role)
+            if board and seat:
+                return board.invoke(seat, list(seats.values()), prompt, lambda brief: dispatch(
+                    assign[role], brief, timeout=timeout, role=role.lower(),
+                ))
+            return dispatch(assign[role], prompt, timeout=timeout, role=role.lower())
+
         with ThreadPoolExecutor(max_workers=len(role_list)) as ex:
-            futs = {
-                ex.submit(
-                    dispatch,
-                    assign[role],
-                    f"You are the {role} agent in a deep-analysis swarm. {ROLES[role]}\n\n"
-                    f"Your question: {qs[role]}\n\nAnswer thoroughly, with evidence and stated confidence.",
-                    timeout=timeout,
-                ): role
-                for role in role_list
-            }
+            futs = {ex.submit(run_role, role): role for role in role_list}
             res = {futs[f]: f.result() for f in futs}
         for role in role_list:
             r = res[role]
@@ -87,6 +103,9 @@ def run(task, providers=None, aggregator="codex", loops=1, timeout=None):
         "question_gen": gen,
         "transcript": transcript,
     }
+    if board:
+        result["swarmboard"] = {"channel": board.general, "work": board.work,
+                                "lead": board.lead, "rounds": board_seats}
     if aggregator and aggregator != "none":
         role_replies = [
             Reply(role, last_by_role[role].text, last_by_role[role].status, last_by_role[role].ok)

@@ -413,7 +413,7 @@ python -m fusion_swarm.peers handoff [--board SPEC] [--as NAME] <command>
     serve --channel CH [--lease 300] [--wait 0] [--max 1] [--handler-timeout 600] -- COMMAND...
 ```
 
-`--board` takes `local`, `local:<db>`, `http://...` or `vercel`, and defaults to `FUSION_VBOARD`. See [VBOARD.md](VBOARD.md) for the engines.
+`--board` takes `local`, `local:<db>`, `http://...` or `vercel`, and defaults to `FUSION_VBOARD`. See [VBoard compatibility reference](VBOARD_REFERENCE.md) for the engines.
 
 Behavior to rely on:
 
@@ -497,6 +497,6 @@ PYTHONPATH=python python3 -m unittest tests.test_peers_core tests.test_peers_acp
 
 - [HIVE.md](HIVE.md): the nested AndrewCode swarm that uses `spawn.py`.
 - [COORDINATION.md](COORDINATION.md): the HiveBoard that carries identity and receipts.
-- [VBOARD.md](VBOARD.md): the board engines behind `peers handoff`.
+- [VBoard compatibility reference](VBOARD_REFERENCE.md): the board engines behind `peers handoff`.
 - [CONFIGURATION.md](CONFIGURATION.md): every `FUSION_*` variable and the `.fusion/` layout.
 - [TROUBLESHOOTING.md](TROUBLESHOOTING.md): provider absent, timeout and gate-refusal symptoms.

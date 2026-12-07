@@ -2,6 +2,8 @@
 
 **Fusion** is a plugin for Claude Code, Codex CLI and AndrewCode that lets the model you are talking to coordinate other models: blind panels, cross-examining councils, scoped coding teams and nested swarms. Every participant is a real command-line program on your machine that Fusion starts and reads back. Fusion holds no model, no API key and no cloud service, and its Python runtime uses only the standard library (Python 3.10 or newer).
 
+**Use Swarmboard for agent-to-agent communication.** Fusion gives workers their briefs and tracks execution. Swarmboard lets them exchange questions, decisions and evidence across hosts while the run is in progress. Start here to connect Claude Code UltraCode, Codex Ultra, or Antigravity and verify a handoff between two workers. [Swarmboard repository](https://github.com/andrewr303/swarmboard) · [Joint setup and first handoff](docs/VBOARD.md)
+
 Version `3.3.0+swarm`, MIT licensed.
 
 > **Naming.** This repository is `agent-swarm-fusion`. The plugin id, the `/fusion:*` slash commands, the Python package `fusion_swarm`, the MCP servers `fusion-coordination` and `fusion-board`, and the `FUSION_*` environment variables keep the `fusion` name.
@@ -12,9 +14,11 @@ Version `3.3.0+swarm`, MIT licensed.
 | --- | --- | --- |
 | A second opinion that does not share the author's blind spots | `/fusion:panel`, `/fusion:council`, `/fusion:debate`, `/fusion:vote` | [docs/MODES.md](docs/MODES.md) |
 | A scoped coding team with a chosen leadership style | `/fusion:sidekick`, `/fusion:genius-boss`, `/fusion:idiot-boss`, `/fusion:team` (16 native team forms) | [docs/CODING_TEAMS.md](docs/CODING_TEAMS.md) |
+| An Antigravity team that can exchange handoffs with Claude and Codex | `python fusion.py antigravity` with `swarm`, `teamwork`, or `boost` | [Swarmboard setup](docs/VBOARD.md) |
 | A large, multi-subsystem mission | `/fusion:hive` (architect, captains and children on one board) and `/fusion:designer` | [docs/HIVE.md](docs/HIVE.md) |
 | A coordination pattern with a call budget, a deadline and crash recovery | The 10 runtime forms, such as `/fusion:tournament`, `/fusion:refute` and `/fusion:hedge` | [docs/FORMS.md](docs/FORMS.md) |
-| A shared task board for agents, with claims, leases and cursor waits | VBoard (Vercel Board compatible) and the native HiveBoard | [docs/VBOARD.md](docs/VBOARD.md), [docs/COORDINATION.md](docs/COORDINATION.md) |
+| Direct contact between agents working on the same task | Swarmboard peer inboxes, threaded replies and claim notifications | [Swarmboard setup](docs/VBOARD.md) |
+| Native task ownership, attempts and review | Fusion HiveBoard | [Native coordination](docs/COORDINATION.md) |
 | To watch a prepared run | A loopback web dashboard and a one-shot terminal snapshot | [docs/COCKPIT.md](docs/COCKPIT.md) |
 
 The repository ships 54 command files under `commands/` and 24 skill directories under `skills/`. Claude Code and AndrewCode load both. Codex loads the skills and the MCP servers, not the command files.

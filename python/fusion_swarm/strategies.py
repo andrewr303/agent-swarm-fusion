@@ -33,7 +33,7 @@ REGISTRY = {name: {"version": VERSION, "topology": name, "when": value[0], "mech
     "dependency_rule": "sequence" if name in ("pipeline", "relay", "ring", "review-pair", "builder-breaker") else
                        "join" if name in ("map-reduce", "council") else "diamond" if name == "diamond" else "declared"}
     for name, value in FORM_DETAILS.items()}
-COMMUNICATION = ("parent-child", "peer-consultation", "board-mediated", "blind-proposals", "ring-neighbors")
+COMMUNICATION = ("parent-child", "dependency-handoff", "peer-consultation", "board-mediated", "blind-proposals", "ring-neighbors")
 ISOLATION = ("scoped-shared", "host-managed", "git-worktree", "directory", "apfs-clone")
 ROLES = ROLE_NAMES
 WORKFLOWS = {

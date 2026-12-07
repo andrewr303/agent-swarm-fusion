@@ -1,5 +1,5 @@
 ---
-description: Swarm designer — Fable 5.1 and/or Astra (Codex `gpt-6-astra`) emits a fail-closed SwarmSpec JSON for a nested hive (or any catalog form). User-specified models/providers are hard constraints; everything else is the architect's call, including a custom topology when the catalog does not fit.
+description: Swarm designer — current premium Fable and/or Codex emits a fail-closed SwarmSpec JSON for a nested hive (or any catalog form). User-specified models/providers are hard constraints; everything else is the architect's call, including a custom topology when the catalog does not fit.
 argument-hint: <task> [--architect fable|astra] [--packet] [--constraints "..."] [--out spec.json]
 ---
 
@@ -21,8 +21,8 @@ Live Fable/Astra dispatch uses the verified adapter, not a simulated memo:
 
 ```
 bash $FUSION_PLUGIN_ROOT/scripts/fusion.sh detect --json
-bash $FUSION_PLUGIN_ROOT/scripts/fusion.sh dispatch fable <packet.txt> <spec.json> "$FUSION_FABLE_MODEL"
-bash $FUSION_PLUGIN_ROOT/scripts/fusion.sh dispatch codex <packet.txt> <spec.json> gpt-6-astra
+bash $FUSION_PLUGIN_ROOT/scripts/fusion.sh dispatch fable <packet.txt> <spec.json> "${FUSION_FABLE_MODEL:-}" "" "" architect designer
+bash $FUSION_PLUGIN_ROOT/scripts/fusion.sh dispatch codex <packet.txt> <spec.json> "" "" "" architect designer
 ```
 
 Invoke the **fusion-designer** skill.

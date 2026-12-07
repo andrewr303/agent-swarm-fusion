@@ -33,8 +33,9 @@ automatically downgrade the selected lead, or guarantee lower cost.
    are unavailable, implement directly or report the missing capability; do not
    present a prepared plan as an executed swarm.
 2. Create a `TeamSpec` using the schema and example in
-   [coding teams](../../docs/CODING_TEAMS.md). Use the user's selected lead and worker
-   models. Each job names its worker, read/write paths, dependencies, requested
+   [coding teams](../../docs/CODING_TEAMS.md). Preserve the user's selected lead and
+   worker models. For delegated seat choices apply the current model tier guidance
+   in [fusion-team](../fusion-team/SKILL.md). Each job names its worker, read/write paths, dependencies, requested
    checks and concrete success criteria. Keep one writer per file. Architecture
    choices stay with the lead in Sidekick/genius mode; expert workers receive intent
    and constraints in idiot mode.
@@ -49,16 +50,21 @@ automatically downgrade the selected lead, or guarantee lower cost.
    worker's `FUSION_BOARD` and identity, or include the absolute board path in MCP calls.
 4. Dispatch only `ready` jobs using native workers with their exact roster models.
    Use the [durable runtime](../../docs/SWARM_RUNTIME.md) outbox when available:
-   persist and claim each dispatch before host launch; record actual handle/model.
+   use `dispatch_actions` with `swarmboard: true`, then claim each dispatch before
+   host launch and record its actual handle and model.
    A lost reply is uncertain and must be reconciled before another launch.
-   Send the prepared `worker_packets[job_id]`, known paths, allowed writes,
-   dependencies and success check. Reuse a worker's own context for revisions.
+   Send the runtime ticket's full prompt. For manual dispatch use the prepared
+   `worker_packets[job_id]` and assign a Swarmboard task ID before launch.
+   Reuse a worker's own context for revisions.
    Workers call `start-task` before writing and retain its attempt number. File
    leases are advisory coordination; host permissions remain authoritative.
 5. Use native completion/message notifications and supported wait/join tools.
-   At a task boundary read `inbox`; acknowledge after processing. Exchange concise
-   findings, blockers, decisions and reports on the board. Include `task_id`, named
-   recipients and evidence. Never poll in a loop or relay whole transcripts.
+   Check the lead's Swarmboard inbox on entry, after dispatch, after a dependency
+   handoff and before accepting results. Workers check their own inboxes and
+   directly message peers named in the ticket. Acknowledge handled notifications.
+   Include the task ID, affected recipient, evidence and the next action. Use the
+   Fusion mailbox when an agent lacks access. Preserve blind proposals in lead DMs.
+   Use bounded inbox waits for messages and native handles for worker state.
 6. Workers submit a real `WorkerReport` with changed paths, command results and
    gaps. The lead inspects the artifact and evidence, then uses `review-task`
    to accept, revise, escalate or cancel. A reported check is not proof it ran;

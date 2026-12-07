@@ -28,84 +28,37 @@ Older documentation described `.fusion/config.json`. It does not exist. Use `con
 
 ### `config/defaults.env`
 
-The file header says everything is commented out. That is no longer true: the shipped file activates 26 distinct keys. Count them with:
+Uncomment a key to set an install-wide override. The file uses
+`export FUSION_KEY="value"` for fixed values and
+`export FUSION_KEY="${FUSION_KEY:-value}"` for a value that an exported
+environment setting can override. `FUSION_CONFIG` selects another file.
 
-```bash
-PYTHONPATH=python python3 -c "from fusion_swarm import config_store as c; p=c.parse_defaults(); print(len(p), sorted(k for k,v in p.items() if not v['commented']))"
-```
+### Model routing
 
-Output from the shipped file: 119 distinct keys, 26 active. The 26 active keys are the model and effort seats (`FUSION_CODEX_*`, `FUSION_FABLE_*`, `FUSION_ANDREWCODE_*`, `FUSION_OPENCODE_MODEL`, `FUSION_OPENCODE_VARIANT`, `FUSION_GROK_MODEL`, `FUSION_KIMI_MODEL`, `FUSION_COPILOT_MODEL`, `FUSION_AGY_MODEL`), the MetaLoop worker and operator keys, the Hive limit keys, `FUSION_ANDREWCODE_AUTO`, `FUSION_ARCHITECT_*`, `FUSION_ASTRA_MODEL` and two `FUSION_GRAPH_*_MODEL` keys.
+The active host retains the model and reasoning effort selected for that
+session. For external seats, Fusion checks the requested provider's local
+catalog, filters for eligible chat models, and chooses a tier for the
+formation and role.
 
-Line forms the parser accepts ([`config_store.py`](../python/fusion_swarm/config_store.py) `_LINE_RE`): `export FUSION_X="value"` and the same line behind `#`. Uncommenting a line is how you override a value.
+| Role | Automatic preference |
+| --- | --- |
+| Orchestrator, architect, judge, integrator | Current premium model in the available catalog |
+| Implementer or ordinary worker | Current mid-tier model, with a preference for quality when that tier is unavailable |
+| Basic collection or scouting | Current economy model where available |
 
-Two kinds of active line behave differently when the file is sourced:
+An explicit worker model, per-mode override, or provider setting takes
+precedence over automatic routing. Use `FUSION_<PATTERN>_<PROVIDER>_MODEL`
+for a model specific to one pattern, `FUSION_<PROVIDER>_MODEL` to select
+a provider-wide default, and the corresponding effort or variant setting
+where the provider supports it. Automatic selection stays within the
+requested provider and its eligible account namespace. For OpenCode, set
+`FUSION_OPENCODE_MODEL_NAMESPACE` to select the configured namespace.
 
-| Line form | Example | Effect on an existing exported variable |
-| --- | --- | --- |
-| Self-referential default | `export FUSION_CODEX_MODEL="${FUSION_CODEX_MODEL:-gpt-5.6-sol}"` | Keeps your value |
-| Unconditional | `export FUSION_COPILOT_MODEL="gpt-5.6-sol"` | **Overwrites your value** |
-
-Three shipped lines are unconditional: `FUSION_COPILOT_MODEL` (line 18), `FUSION_AGY_MODEL` (line 54) and `FUSION_FABLE_EFFORT` (line 59). Verified in a scratch `HOME`:
-
-```bash
-FUSION_FABLE_EFFORT=low FUSION_COPILOT_MODEL=mine FUSION_CODEX_MODEL=mine2 \
-  bash -c '. scripts/providers/_common.sh; echo fable_effort=$FUSION_FABLE_EFFORT copilot=$FUSION_COPILOT_MODEL codex=$FUSION_CODEX_MODEL agy=$FUSION_AGY_MODEL'
-```
-
-```text
-fable_effort=xhigh copilot=gpt-5.6-sol codex=mine2 agy=gemini-3.6-flash-high
-```
-
-To make those three respect the environment, rewrite them as `${KEY:-value}` lines or comment them out.
-
-### Precedence for a provider's model and effort
-
-The header of `defaults.env` and the code agree on this order for the bash adapters (`scripts/providers/<name>.sh`):
-
-1. Positional argument to the adapter (`fusion.sh dispatch <provider> <pf> <of> [model] [effort]`).
-2. Environment after `defaults.env` is sourced. Shell exports win over `${KEY:-...}` and commented lines, but lose to the unconditional lines above.
-3. Host plugin option variables, applied only if the `FUSION_*` variable is still empty.
-4. The default baked into the adapter script.
-
-`FUSION_CONFIG` replaces the path of the sourced file. A scratch test with a one-line file showed the replacement takes effect and the shipped file is not read:
-
-```bash
-printf 'export FUSION_GROK_MODEL="alt"\n' > "$S/alt.env"
-FUSION_CONFIG="$S/alt.env" bash -c '. scripts/providers/_common.sh; echo grok=$FUSION_GROK_MODEL codex=${FUSION_CODEX_MODEL-unset}'
-```
-
-```text
-grok=alt codex=unset
-```
-
-Plugin options are mapped for these keys only: `codex_model`, `codex_effort`, `copilot_model`, `opencode_model`, `opencode_variant`, `grok_model`, `andrewcode_model`, `andrewcode_effort`, `fable_model`, `fable_effort`, `agy_model`. The variable name is `CLAUDE_PLUGIN_OPTION_<key>` (also tried upper-cased) or `CODEX_PLUGIN_OPTION_<key>`. Every one of those keys has an active line in the shipped `defaults.env`, so the variable is never empty when step 3 runs and **plugin options have no effect with the shipped file** (verified: `CLAUDE_PLUGIN_OPTION_grok_model=plug` still gave `grok-4.5`). Comment the line out to let a plugin option through.
-
-### Per-mode overrides (Python layer)
-
-A single `/fusion:<mode>` can override a provider's model or effort without changing the global keys. The key is `FUSION_<PATTERN>_<PROVIDER>_<MODEL|EFFORT>` ([`adapter.mode_override_key`](../python/fusion_swarm/adapter.py)). `<PATTERN>` is the engine pattern of the mode, not always the command name: `/fusion:reason` uses `REFLEXION`.
-
-Resolution in `adapter.dispatch`:
-
-1. An explicit non-empty `model` or `effort` from the caller.
-2. An **active** per-mode override: a non-empty value from the environment, or from an uncommented `defaults.env` line. A commented or empty line never masks the global value.
-3. Otherwise both stay empty and the bash adapter resolves the value as in the previous section.
-
-The invoked mode travels in `FUSION_INVOKED_MODE`, which `adapter.set_invoked_mode` writes into `os.environ` so worker threads see it. Tests: [`tests/test_mode_overrides.py`](../tests/test_mode_overrides.py).
-
-The catalog defines 72 per-mode keys, derived from `modes_catalog.per_mode_override_specs()`. Recount with:
-
-```bash
-PYTHONPATH=python python3 -c "from fusion_swarm import modes_catalog as m; print(len(m.per_mode_override_specs()))"
-```
-
-| Pattern (command) | Providers with a `MODEL` key | Providers that also get `EFFORT` |
-| --- | --- | --- |
-| `moa`, `heavy`, `discuss`, `flow`, `graph`, `ballot`, `refine`, `speclock`, `reflexion` (`reason`) | codex, copilot, opencode, grok | codex, copilot, opencode |
-| `bestof` | codex | codex |
-| `breaker` | codex, grok | codex |
-| `ladder` | opencode, codex | opencode, codex |
-
-`metaloop`, `hive` and `factory` have no per-mode keys: they do not dispatch through `adapter.dispatch` ([`modes_catalog.PER_MODE_UNENFORCEABLE`](../python/fusion_swarm/modes_catalog.py)). Only codex, opencode, copilot and fable accept an effort (`EFFORT_CAPABLE_PROVIDERS`). Grok rejects effort and Antigravity (`agy`) encodes effort in the model name.
+Use `bash scripts/swarm.sh roster --json --force-refresh` to refresh the
+provider catalogs. Look at the catalog's source, availability, and freshness.
+The dashboard offers choices from current dispatchable inventories. Where
+a provider cannot verify an eligible inventory, Fusion reports the seat's
+availability or the provider's native automatic selection.
 
 ### `FUSION_ANDREWCODE_SELECTION`
 
@@ -113,36 +66,12 @@ When this variable is set, `adapter.dispatch` skips the bash adapters and uses A
 
 ### Inspecting the effective value
 
-[`config_store.effective_value(key)`](../python/fusion_swarm/config_store.py) reports `env`, `defaults.env` (or `defaults.env (baked default via ${VAR:-default})`), `baked_default` for a commented line, or `unknown`. It cannot see plugin options and says so in its `caveat` field. It also reports `env` for the three unconditional keys even though bash would overwrite the exported value, so treat it as advisory for those.
-
-`fusion.sh providers` prints the models a panel would use from the same file. Output from a scratch `HOME` with the shipped config:
-
-```text
-Fusion default panel (orchestrator = in-context host: $FUSION_HOST=codex):
-  codex       gpt-5.6-sol                      effort xhigh     (OpenAI — dispatchable unless FUSION_HOST=codex)
-  kimi        azure/kimi-k3                                     (Moonshot)
-  opencode    meta/muse-spark-1.2-contributor  variant xhigh    (OpenCode)
-  grok        grok-4.5                         web-search on    (xAI)
-  copilot     gpt-5.6-sol                                       (GitHub Copilot)
-  andrewcode  meta/muse-spark-1.3-contributor  effort xhigh     (AndrewCode — nested hive workers)
-```
-
-The `$FUSION_HOST=codex` is the bash default, not detection. See [Host variables](#host-and-policy).
-
-### Defaults differ between layers
-
-The same seat has different fallback models in different files. With the shipped `defaults.env` sourced, the `defaults.env` column wins for dispatch. The other columns apply only when the line is commented out or `FUSION_CONFIG` points elsewhere.
-
-| Seat | Adapter script default | `defaults.env` | `adapter.PROVIDER_META` |
-| --- | --- | --- | --- |
-| codex model | `gpt-6.1-sol` ([`codex.sh`](../scripts/providers/codex.sh):14) | `gpt-5.6-sol` | `gpt-5.6-sol` ([`adapter.py`](../python/fusion_swarm/adapter.py):95) |
-| copilot model | `gemini-3.5-flash` ([`copilot.sh`](../scripts/providers/copilot.sh):18) | `gpt-5.6-sol` | `gemini-3.5-flash` |
-| opencode model | `opencode-go/glm-5.2` ([`opencode.sh`](../scripts/providers/opencode.sh):15) | `meta/muse-spark-1.2-contributor` | `opencode-go/glm-5.2` |
-| opencode variant | `high` | `xhigh` | not in `PROVIDER_META` |
-| agy model | `Gemini 3.1 Pro (High)` ([`agy.sh`](../scripts/providers/agy.sh):24) | `gemini-3.6-flash-high` | `Gemini 3.5 Flash (High)` |
-| grok, kimi, fable, andrewcode | same value in all layers | same | same |
-
-`PROVIDER_META` values feed rosters and display (`mode_roster` uses them as a last resort). Dispatch hands an empty model to bash, so the adapter script decides. The `codex` seat is an AndrewCode compatibility seat: `codex.sh` runs [`andrewcode_cli.py`](../python/fusion_swarm/andrewcode_cli.py), never `codex.exe`.
+The dashboard and `config_store.effective_value(key)` show the effective
+configuration and its source. The roster combines cache-only discovery with
+per-mode and provider overrides. Live dispatch resolves the actual model
+when the seat runs. The Codex-named CLI compatibility seat is carried by
+AndrewCode through [`andrewcode_cli.py`](../python/fusion_swarm/andrewcode_cli.py).
+See [Host variables](#host-and-policy) for host selection.
 
 ### Editing `defaults.env` safely
 
@@ -166,31 +95,31 @@ That command returns 119 names. Sixteen of them are not environment variables: t
 
 ### Provider seats (model, effort, timeout)
 
-Defaults here are the adapter-script values. See [Defaults differ between layers](#defaults-differ-between-layers) for the shipped overrides.
+Model values default to automatic selection where the provider supports it. See [Model routing](#model-routing).
 
 | Variable | Default | Effect | Source |
 | --- | --- | --- | --- |
-| `FUSION_CODEX_MODEL` | `gpt-6.1-sol` | Model for the `codex` seat | `scripts/providers/codex.sh:14` |
+| `FUSION_CODEX_MODEL` | automatic | Model for the `codex` seat | `scripts/providers/codex.sh:14` |
 | `FUSION_CODEX_EFFORT` | `xhigh` | Effort for the `codex` seat | `codex.sh:15` |
 | `FUSION_CODEX_SANDBOX` | `workspace-write` | Requested sandbox, passed to `andrewcode_cli.py --sandbox`. `danger-full-access` is refused; `workspace-write` is noted and ignored | `codex.sh:16`, `andrewcode_cli.py:228` |
-| `FUSION_COPILOT_MODEL` | `gemini-3.5-flash` | Copilot model | `copilot.sh:18` |
+| `FUSION_COPILOT_MODEL` | automatic | Copilot model | `copilot.sh:18` |
 | `FUSION_COPILOT_EFFORT` | unset | Copilot reasoning effort, applied only when non-empty | `copilot.sh:50` |
 | `FUSION_COPILOT_TIMEOUT` | `600` s | Wall-clock timeout | `copilot.sh:19` |
-| `FUSION_OPENCODE_MODEL` | `opencode-go/glm-5.2` | OpenCode model | `opencode.sh:15` |
+| `FUSION_OPENCODE_MODEL` | automatic | OpenCode model | `opencode.sh:15` |
 | `FUSION_OPENCODE_VARIANT` | `high` | OpenCode `--variant` (its effort knob) | `opencode.sh:16` |
 | `FUSION_OPENCODE_TIMEOUT` | `600` s | Wall-clock timeout | `opencode.sh:17` |
-| `FUSION_GROK_MODEL` | `grok-4.5` | Grok model. The comment in `grok.sh` says an empty value selects the CLI default, but `:-` treats empty as unset, so `grok-4.5` is used | `grok.sh:16` |
+| `FUSION_GROK_MODEL` | automatic | Grok model | `grok.sh:16` |
 | `FUSION_GROK_EFFORT` | unset | Passed through if set. The `defaults.env` note says grok-build rejects effort (HTTP 400) | `grok.sh:19` |
 | `FUSION_GROK_TIMEOUT` | `600` s | Wall-clock timeout | `grok.sh:20` |
-| `FUSION_KIMI_MODEL` | `azure/kimi-k3` | Kimi model | `kimi.sh:28` |
+| `FUSION_KIMI_MODEL` | automatic | Kimi model | `kimi.sh:28` |
 | `FUSION_KIMI_TIMEOUT` | `900` s | Wall-clock timeout | `kimi.sh:31` |
-| `FUSION_AGY_MODEL` | `Gemini 3.1 Pro (High)` | Antigravity model (effort is part of the name) | `agy.sh:24` |
+| `FUSION_AGY_MODEL` | automatic | Antigravity model (effort is part of the name) | `agy.sh:24` |
 | `FUSION_AGY_TIMEOUT` | `600` s | Wall-clock timeout | `agy.sh:25` |
-| `FUSION_FABLE_MODEL` | `fable-5.1` | Fable (Claude Code print mode) model | `fable.sh:26` |
+| `FUSION_FABLE_MODEL` | automatic | Fable (Claude Code print mode) model | `fable.sh:26` |
 | `FUSION_FABLE_EFFORT` | `xhigh` | Fable effort | `fable.sh:27` |
 | `FUSION_FABLE_TIMEOUT` | `900` s | Wall-clock timeout | `fable.sh:28` |
 | `FUSION_ALLOW_CLAUDE` | unset | Must be `1` to dispatch Fable (Claude Code) and to let a non-codex host spawn `claude` | `fable.sh:16`, `discovery.py:317`, `peers/policy.py:58` |
-| `FUSION_ANDREWCODE_MODEL` | `meta/muse-spark-1.3-contributor` | Worker model | `andrewcode.sh:11`, `hive.py:38` |
+| `FUSION_ANDREWCODE_MODEL` | automatic | Worker model | `andrewcode.sh:11`, `hive.py:38` |
 | `FUSION_ANDREWCODE_EFFORT` | `xhigh` | Worker effort | `andrewcode.sh:12`, `spawn.py:521` |
 | `FUSION_ANDREWCODE_TIMEOUT` | `600` s | Default of `andrewcode_cli.py --timeout` | `andrewcode_cli.py:220` |
 | `FUSION_ANDREWCODE_ENTRY` | auto-detected | Path to AndrewCode's `main.mjs`. Default search order is in [`andrewcode_cli._default_entry`](../python/fusion_swarm/andrewcode_cli.py) (Windows default `C:/dev/andrew-code/apps/kimi-code/dist/main.mjs`; override this with the variable) | `andrewcode_cli.py:24`, `detect.sh:35` |
@@ -272,7 +201,7 @@ Fusion exports these to child processes (`fusion_export_identity` in `_common.sh
 | `FUSION_VBOARD_CONFORMANCE_URL` | Opt-in HTTP board URL for the conformance suite | `vboard/cli.py:1196` |
 | `FUSION_MAIL_MAX_ATTEMPTS` | Mailbox redelivery budget. Default `8`. Invalid or below 1 gives `8` | `mailbox.py:49` |
 
-See [`VBOARD.md`](VBOARD.md) and [`COORDINATION.md`](COORDINATION.md) for what the boards do.
+See [VBoard compatibility reference](VBOARD_REFERENCE.md) and [`COORDINATION.md`](COORDINATION.md) for what the boards do.
 
 ### MetaLoop
 
@@ -338,8 +267,8 @@ These keys appear in `defaults.env` but no code under `python/`, `scripts/` or `
 | --- | --- |
 | `FUSION_HIVE_MAX_DEPTH`, `FUSION_HIVE_MAX_CHILDREN`, `FUSION_HIVE_MAX_AGENTS` | Hive limits come from `SpawnLimits` defaults (2, 4, 24) or the SwarmSpec ([`identities.py`](../python/fusion_swarm/identities.py):152, `hive.py:547`). `tests/test_hive_wiring.py` only asserts the lines exist |
 | `FUSION_ANDREWCODE_AUTO` | Printed by `fusion.sh providers`. `andrewcode.sh` states it does not bypass its safety gate |
-| `FUSION_ARCHITECT_PROVIDER`, `FUSION_ARCHITECT_MODEL`, `FUSION_ASTRA_MODEL` | Only the dashboard schema reads them |
-| `FUSION_METALOOP_WORKER_PROVIDER`, `_MODEL`, `_EFFORT`, `FUSION_META_MAX_OPERATOR_CALLS`, `FUSION_META_OPERATOR_POLICY` | No code reader (the dashboard schema lists the policy key) |
+| `FUSION_ARCHITECT_PROVIDER` | Consulted by the dashboard schema |
+| `FUSION_METALOOP_WORKER_EFFORT`, `FUSION_META_MAX_OPERATOR_CALLS`, `FUSION_META_OPERATOR_POLICY` | Documented controls for the host orchestration procedure |
 | `FUSION_CODEX_TIMEOUT` | The `codex` seat runs through AndrewCode and `codex.sh` has no timeout variable |
 | `FUSION_GRAPH_KIMI_MODEL`, `FUSION_GRAPH_AGY_MODEL` | Named by [`skills/fusion-graph/SKILL.md`](../skills/fusion-graph/SKILL.md):75 for the host to read; no code reader |
 

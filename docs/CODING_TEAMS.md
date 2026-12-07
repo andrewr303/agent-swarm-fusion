@@ -15,9 +15,10 @@ evidence and wait for lead review. No model is selected or downgraded implicitly
 These 16 team forms are not the 10 runtime forms of [FORMS.md](FORMS.md)
 (`/fusion:tournament`, `/fusion:delphi` and others), which dispatch to provider
 CLIs. Team forms compile to board tasks for a host's native workers. Provider
-and transport rules are in [PEERS.md](PEERS.md). This page uses the native
-HiveBoard ([COORDINATION.md](COORDINATION.md)), not the
-Vercel-Board-compatible [VBOARD.md](VBOARD.md).
+and transport rules are in [PEERS.md](PEERS.md). HiveBoard owns native job state.
+The dispatch packet supplies a Swarmboard profile for each seat. Use the permitted
+peer handles to send a question or hand off a dependency as soon as it is ready.
+[Native coordination](COORDINATION.md) · [Swarmboard setup](VBOARD.md)
 
 ## Start here
 

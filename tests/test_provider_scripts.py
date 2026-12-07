@@ -22,6 +22,12 @@ class ProviderScriptTests(unittest.TestCase):
         self.prompt = self.tmp / "prompt.txt"
         self.prompt.write_text("do the thing", encoding="utf-8")
         self.out = self.tmp / "out.txt"
+        self.config = self.tmp / "models.env"
+        self.config.write_text(
+            "\n".join(f'export FUSION_{name}_MODEL="fixture-model"' for name in
+                      ("AGY", "ANDREWCODE", "CODEX", "COPILOT", "FABLE", "GROK", "KIMI", "OPENCODE")),
+            encoding="utf-8",
+        )
 
     def env(self, **extra):
         py_dir = str(Path(sys.executable).parent)
@@ -29,7 +35,7 @@ class ProviderScriptTests(unittest.TestCase):
             "PATH": os.pathsep.join([str(FAKES), py_dir, "/usr/bin", "/bin"]),
             "HOME": str(self.tmp), "TMPDIR": str(self.tmp),
             "XDG_CONFIG_HOME": str(self.tmp / "xdg"), "FUSION_HOME": str(self.tmp / "fh"),
-            "FUSION_CONFIG": str(self.tmp / "no-defaults.env"),
+            "FUSION_CONFIG": str(self.config),
             "FUSION_PYTHON": sys.executable, "FAKE_CLI_LOG": str(self.log),
             "PYTHONDONTWRITEBYTECODE": "1",
         }
@@ -50,6 +56,18 @@ class ProviderScriptTests(unittest.TestCase):
         return json.loads(Path(str(self.out) + ".meta.json").read_text())
 
     # ------------------------------------------------------------------ tests
+    def test_opencode_automatic_dispatch_uses_formation_role_catalog(self):
+        options = {
+            "FUSION_CONFIG": str(self.tmp / "no-defaults.env"),
+            "FAKE_OPENCODE_MODEL_CATALOG": "opencode/claude-opus-7\nopencode/claude-sonnet-7\nopencode/claude-haiku-7",
+        }
+        for role, expected in {"director": "opus", "worker": "sonnet", "collector": "haiku"}.items():
+            with self.subTest(role=role):
+                proc = self.run_adapter("opencode", FUSION_MODEL_ROLE=role, **options)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                argv = self.calls()[-1]["argv"]
+                self.assertEqual(argv[argv.index("-m") + 1], f"opencode/claude-{expected}-7#high")
+
     def test_opencode_uses_model_hash_variant_not_variant_flag(self):
         proc = self.run_adapter("opencode", "opencode-go/glm-5.2", "high")
         self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -82,12 +100,12 @@ class ProviderScriptTests(unittest.TestCase):
 
     def test_meta_json_written_with_model_and_usage(self):
         expect = {
-            "opencode": ("glm-5.2", "ses_fake1", {"input": 10, "output": 5}, {}),
+            "opencode": ("fixture-model", "ses_fake1", {"input": 10, "output": 5}, {}),
             "grok": ("grok-observed-1", "grok-sess-1", {"input_tokens": 3, "output_tokens": 4}, {}),
             "agy": ("agy-observed-1", "agy-sess-1", {"input_tokens": 3, "output_tokens": 4}, {}),
             "fable": ("claude-fable-5", "claude-sess-1", {"input_tokens": 7, "output_tokens": 9},
                       {"FUSION_ALLOW_CLAUDE": "1"}),
-            "kimi": ("azure/kimi-k3", "kimi-sess-1", None, {}),
+            "kimi": ("fixture-model", "kimi-sess-1", None, {}),
         }
         for name, (model, sess, usage, extra) in expect.items():
             with self.subTest(adapter=name):

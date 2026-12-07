@@ -12,7 +12,7 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 prompt_file="${1:?usage: opencode.sh <prompt_file> <out_file> [model] [variant] [workspace]}"
 out_file="${2:?missing out_file}"
-model="${3:-${FUSION_OPENCODE_MODEL:-opencode-go/glm-5.2}}"
+model="$(fusion_select_model opencode "${3:-}")" || exit $?
 variant="${4:-${FUSION_OPENCODE_VARIANT:-high}}"
 timeout_s="${FUSION_OPENCODE_TIMEOUT:-600}"
 

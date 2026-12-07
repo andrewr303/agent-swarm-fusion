@@ -205,6 +205,10 @@ class _Mirror:
         return f"{head}: {entry['text']}"[:_MIRROR_CAP]
 
     def send(self, entry: dict) -> None:
+        # After a failed root write its outcome may be unknown. Keep later entries
+        # in the journal rather than publishing a reply as a second thread.
+        if self.root_id is None and self.errors:
+            return
         labels = {"fusion.bb_kind": entry["kind"], "fusion.bb_id": entry["id"]}
         try:
             if self.root_id is None:

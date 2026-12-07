@@ -13,7 +13,7 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 prompt_file="${1:?usage: grok.sh <prompt_file> <out_file> [model] [effort]}"
 out_file="${2:?missing out_file}"
-model="${3:-${FUSION_GROK_MODEL:-grok-4.5}}" # default grok-4.5 (set FUSION_GROK_MODEL="" for the CLI default)
+model="$(fusion_select_model grok "${3:-}")" || exit $?
 # NOTE: the default grok-build model rejects reasoningEffort (verified live, HTTP 400).
 # Effort is therefore OPT-IN — only sent when explicitly requested AND the model supports it.
 effort="${4:-${FUSION_GROK_EFFORT:-}}"

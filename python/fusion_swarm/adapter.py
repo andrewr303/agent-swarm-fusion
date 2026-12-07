@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Optional
 
 from . import model_selection
+from .formation_board import coordinated_provider
 
 FUSION_ROOT = Path(__file__).resolve().parents[2]          # .../fusion
 SCRIPTS = FUSION_ROOT / "scripts"
@@ -92,31 +93,31 @@ PROVIDER_META = {
     # integration review) rather than sitting idle as a phantom host.
     "codex": {
         "tier": "operator", "model_family": "gpt", "harness": "andrewcode-cli",
-        "model": os.environ.get("FUSION_CODEX_MODEL", "gpt-5.6-sol"),
+        "model": os.environ.get("FUSION_CODEX_MODEL", ""),
         "strengths": ["planning", "integration", "critical_path", "final_judgment",
                       "adjudication", "astra (gpt-6-astra) as optional architect/operator model"],
     },
     "andrewcode": {
         "tier": "expert", "model_family": "muse", "harness": "andrewcode-cli",
-        "model": os.environ.get("FUSION_ANDREWCODE_MODEL", "meta/muse-spark-1.3-contributor"),
+        "model": os.environ.get("FUSION_ANDREWCODE_MODEL", ""),
         "strengths": ["contributor_execution", "codebase_edits", "rapid_implementation",
                       "high_effort_reasoning"],
     },
     "grok": {
         "tier": "expert", "model_family": "grok", "harness": "grok-cli",
-        "model": os.environ.get("FUSION_GROK_MODEL", "grok-4.5"),
+        "model": os.environ.get("FUSION_GROK_MODEL", ""),
         "strengths": ["novel_diagnosis", "current_context", "adversarial_review",
                       "alternative_architecture"],
     },
     "opencode": {
         "tier": "expert", "model_family": "glm", "harness": "opencode",
-        "model": os.environ.get("FUSION_OPENCODE_MODEL", "opencode-go/glm-5.2"),
+        "model": os.environ.get("FUSION_OPENCODE_MODEL", ""),
         "strengths": ["repo_scale", "complex_implementation", "broad_refactor",
                       "interface_mapping"],
     },
     "agy": {
         "tier": "fast", "model_family": "gemini", "harness": "antigravity-cli",
-        "model": os.environ.get("FUSION_AGY_MODEL", "Gemini 3.5 Flash (High)"),
+        "model": os.environ.get("FUSION_AGY_MODEL", ""),
         "strengths": ["inventory", "mechanical_edit", "scaffolding", "batch",
                       "focused_edit", "tests", "docs"],
     },
@@ -125,19 +126,19 @@ PROVIDER_META = {
     # correlated one. Reached via the Kimi Code CLI in one-shot prompt mode.
     "kimi": {
         "tier": "expert", "model_family": "kimi", "harness": "kimi-code-cli",
-        "model": os.environ.get("FUSION_KIMI_MODEL", "azure/kimi-k3"),
+        "model": os.environ.get("FUSION_KIMI_MODEL", ""),
         "strengths": ["frontend", "ui_implementation", "code_reading",
                       "integration_review", "adversarial_review"],
     },
     # Base-panel panelist only — NOT a MetaLoop worker (see WORKER_PROVIDERS).
     "copilot": {
         "tier": "fast", "model_family": "gemini", "harness": "github-copilot-cli",
-        "model": os.environ.get("FUSION_COPILOT_MODEL", "gemini-3.5-flash"),
+        "model": os.environ.get("FUSION_COPILOT_MODEL", ""),
         "strengths": ["focused_edit", "tests", "docs", "diff_review"],
     },
     "fable": {
         "tier": "advisor", "model_family": "claude", "harness": "claude-code-print",
-        "model": os.environ.get("FUSION_FABLE_MODEL", "fable-5.1"),
+        "model": os.environ.get("FUSION_FABLE_MODEL", ""),
         "strengths": ["strategy", "risk", "decomposition", "taste", "main_planner"],
     },
 }
@@ -394,6 +395,7 @@ def metaloop_availability() -> dict:
     return {p: (status.get(p) == "available") for p in roster}
 
 
+@coordinated_provider
 def dispatch(
     provider: str,
     prompt: str,
@@ -412,8 +414,8 @@ def dispatch(
     ``mode`` is the invoked engine mode; when None it is read from the
     process-scoped marker (works across pattern-spawned threads). An explicit
     non-empty ``model``/``effort`` from the caller always wins; otherwise an
-    ACTIVE per-mode override is injected; otherwise both stay "" and the bash
-    adapter resolves the global/baked value exactly as before."""
+    active per-mode override is injected. The provider adapter resolves any
+    remaining model from its role and current inventory."""
     if _selection_active():
         binding, error = _selection_binding(provider)
         if binding is None or error:
@@ -432,7 +434,7 @@ def dispatch(
         try:
             rc, _, _ = _bash(
                 [_fs(FUSION_SH), "dispatch", provider, _fs(pf), _fs(of),
-                 model, effort, (_fs(repo) if repo else "")],
+                 model, effort, (_fs(repo) if repo else ""), role, eff_mode or ""],
                 timeout=timeout,
             )
         except subprocess.TimeoutExpired:

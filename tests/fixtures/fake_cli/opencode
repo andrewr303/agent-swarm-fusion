@@ -12,6 +12,9 @@ def log():
                                  "board": os.environ.get("FUSION_BOARD"), "cwd": os.getcwd()}) + "\n")
 def flag_value(name):
     return ARGV[ARGV.index(name) + 1] if name in ARGV and ARGV.index(name) + 1 < len(ARGV) else None
+if ARGV and ARGV[0] == "models" and os.environ.get("FAKE_OPENCODE_MODEL_CATALOG"):
+    print(os.environ["FAKE_OPENCODE_MODEL_CATALOG"])
+    sys.exit(0)
 if "--help" in ARGV:
     print("opencode run [message..]\n  -m, --model  provider/model[#variant]\n  --format  default|json\n  --dir")
     sys.exit(0)

@@ -17,10 +17,11 @@ Claude execution each require explicit invocation. These counts come from
 This runtime is separate from the 10 executable forms in
 [FORMS.md](FORMS.md) (`/fusion:tournament`, `/fusion:delphi` and so on), which
 dispatch to provider CLIs. The 16 forms here compile into board tasks that a
-host's own native workers execute. Boards here are the native HiveBoard
-([COORDINATION.md](COORDINATION.md)), not the Vercel-Board-compatible
-[VBOARD.md](VBOARD.md). Provider and transport rules (Codex gate, AndrewCode,
-no implicit fallback) are in [PEERS.md](PEERS.md).
+host's own native workers execute. HiveBoard records job state and review. Enable
+`dependency-handoff` for direct Swarmboard conversations between producers and
+consumers of a job. [Native coordination](COORDINATION.md) · [Swarmboard setup](VBOARD.md)
+
+Provider selection and transport rules are in [PEERS.md](PEERS.md).
 
 ## Compose and preview
 

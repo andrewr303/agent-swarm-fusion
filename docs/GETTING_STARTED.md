@@ -9,6 +9,8 @@ The repository is named `agent-swarm-fusion`. The plugin id, the slash commands 
 package (`fusion_swarm`), the MCP servers (`fusion-coordination`, `fusion-board`) and the
 environment variables (`FUSION_*`) keep the `fusion` name.
 
+For a team that spans coding hosts, install Swarmboard alongside Fusion and exercise the two-profile handoff before dispatching workers. [Swarmboard setup](VBOARD.md)
+
 ## Prerequisites
 
 | Requirement | Needed for | Source |
@@ -17,7 +19,7 @@ environment variables (`FUSION_*`) keep the `fusion` name.
 | Bash with `sed` and `awk` | The `scripts/*.sh` entry points and provider adapters. macOS system Bash 3.2 passed the installer's probe. | `find_bash` in `scripts/fusion_install.py` |
 | `jq` | The legacy learning ledger. Optional: `--skip-jq` selects a fallback. | `install.sh`, `scripts/fusion_install.py` |
 | Homebrew (macOS/Linux) or WinGet (Windows) | Only if you let the installer fetch missing Python, Bash, jq, Node or a host CLI. `--skip-dependencies` turns that off. | `install_posix_package`, `Install-WingetPackage` in `install.ps1` |
-| Node.js | Only to build or run AndrewCode. | `install_andrewcode_cli` |
+| Node.js | AndrewCode uses Node. The companion Swarmboard CLI requires Node.js 22.18 or later. | `install_andrewcode_cli` and [Swarmboard setup](VBOARD.md) |
 | `git` | Only for worktree-based workspaces, `git diff` summaries and the TUI status. The installer does not call it. | `python/fusion_swarm/workspaces.py`, `race.py`, `tui.py` |
 
 You need at least one host CLI to use the slash commands, and none to follow the offline run below.
