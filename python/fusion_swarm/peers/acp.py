@@ -4,7 +4,7 @@
                 collects streamed `session/update` notifications until the `session/prompt` response arrives.
     connect()   policy-enforced factory: `peers.policy.route(peer, session=True)` decides the transport, a codex-model
                 seat on a Claude host resolves to `andrewcode acp`, and a real `codex` / `codex-acp` spawn is refused
-                unless the D2 gate is open (FUSION_ALLOW_CODEX_EXEC=1 or a codex host). Never `npx`.
+                unless the D2 gate is closed (FUSION_ALLOW_CODEX_EXEC=0 or FUSION_CODEX_TRANSPORT=andrewcode). Never `npx`.
     ask()       one-shot convenience: connect, start, new session, optional model/thinking, one prompt, close.
 
 Security notes
@@ -105,7 +105,7 @@ def assert_spawnable(argv: Sequence[str], env: Mapping[str, str] | None = None) 
             raise AcpError("peer_not_allowed", f"{base} is never used to launch peers (no on-demand installs)")
         if (is_codex_binary(part) or base in GATED_ACP) and not codex_exec_allowed(env):
             raise AcpError("peer_not_allowed",
-                           "codex / codex-acp spawn requires FUSION_ALLOW_CODEX_EXEC=1 or a codex host")
+                           "codex / codex-acp spawn is disabled (FUSION_ALLOW_CODEX_EXEC=0 or FUSION_CODEX_TRANSPORT=andrewcode)")
 
 
 def _kill_group(proc: subprocess.Popen, sig=signal.SIGKILL) -> None:

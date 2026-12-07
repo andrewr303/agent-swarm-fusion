@@ -5,8 +5,8 @@ Repo-dev notes for working on Fusion itself (not installed with the plugin).
 ## What this is
 A Claude-Code-native multi-model orchestrator. Claude Opus 4.8 is the **conductor, judge,
 and synthesizer**; external seats retain IDs (codex, copilot, opencode, grok).
-The codex seat uses AndrewCode aliases, not the standalone Codex CLI. Legacy
-restricted GPT dispatch is blocked until equivalent controls are verified.
+The codex seat runs the real Codex CLI (`codex exec`, read-only sandbox, scratch
+dir). `FUSION_CODEX_TRANSPORT=andrewcode` selects the legacy AndrewCode seat.
 The skill prose *is* the program — the bash only moves bytes and keeps books.
 
 ## Architecture in one line
@@ -31,7 +31,8 @@ selection is handled by `scripts/ultraswarm.sh` and saved under `~/.fusion/ultra
 ## Verified CLI invocations (re-verify if a CLI updates)
 | CLI | invocation (see `scripts/providers/<x>.sh`) | notes |
 |-----|----------------------------------------------|-------|
-| codex compatibility seat / AndrewCode | `node C:/dev/andrew-code/apps/kimi-code/dist/main.mjs -m <exact-alias> --thinking-effort <exact-effort> --prompt-file <UTF8-file> --output-format stream-json` | legacy sandboxed/ephemeral dispatch is blocked until equivalent controls are verified; native Codex host remains supported |
+| codex (default) | `codex exec --color never -s read-only -C <scratch> --output-last-message <file> [--skip-git-repo-check] [--ephemeral] [-m <model>] [-c model_reasoning_effort="<effort>"] -` (prompt on stdin) | no model/effort set → `~/.codex/config.toml`; `danger-full-access` refused |
+| codex legacy / AndrewCode (`FUSION_CODEX_TRANSPORT=andrewcode`) | `node C:/dev/andrew-code/apps/kimi-code/dist/main.mjs -m <exact-alias> --thinking-effort <exact-effort> --prompt-file <UTF8-file> --output-format stream-json` | tools disabled, ephemeral |
 | copilot 1.0 | `copilot -p "<text>" --model gemini-3.5-flash --allow-all-tools -s --no-color -C <dir>` | `-s` = response only |
 | opencode 1.17 | `opencode run -m opencode-go/glm-5.2 --variant high --format json --dir <dir> "<text>"` | parse JSON events for text |
 | grok 0.2 | `grok --prompt-file <file> --output-format plain --always-approve --cwd <dir>` | **grok-build rejects `--effort` (HTTP 400)** — opt-in only |
@@ -126,10 +127,10 @@ tests miss prompt regressions.
 
 ## When you change things
 - Editing an adapter's flags → run its focused offline transport checks. A real
-  smoke requires verified model/effort and security controls first; never call
-  standalone Codex (even help/version) or bypass a fail-closed adapter. The `codex` consult
-  seat is AndrewCode with `--disable-tools --ephemeral`; test it with a fake entry
-  (`FUSION_ANDREWCODE_ENTRY`), as `tests/test_andrewcode_transport.py` does.
+  smoke requires verified model/effort and security controls first; never bypass a
+  fail-closed adapter. The `codex` seat is `codex exec` by default (read-only sandbox,
+  scratch dir). Its legacy AndrewCode transport (`--disable-tools --ephemeral`) is tested
+  with a fake entry (`FUSION_ANDREWCODE_ENTRY`), as `tests/test_andrewcode_transport.py` does.
 - Editing the ledger schema → keep `references/learning.md` and the record example in sync.
 - Adding a mode → update `references/collaboration-modes.md`, the route heuristics in
   `route.sh`, a mode skill + command, and `validate.sh`'s mode list.

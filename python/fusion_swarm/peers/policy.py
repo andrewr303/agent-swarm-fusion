@@ -1,7 +1,7 @@
 """Peer routing policy (D2): who may be spawned, and through which transport.
 
-Hard rule: the `codex` binary is only ever executed when `codex_exec_allowed()`;
-on a Claude host the codex-model seat goes through `andrewcode`.
+The codex seat runs the real `codex` CLI by default. `FUSION_ALLOW_CODEX_EXEC=0`
+or `FUSION_CODEX_TRANSPORT=andrewcode` routes it through `andrewcode` instead.
 """
 from __future__ import annotations
 
@@ -50,7 +50,9 @@ def detect_host(env: Mapping[str, str] | None = None) -> str:
 
 def codex_exec_allowed(env: Mapping[str, str] | None = None) -> bool:
     e = _env(env)
-    return e.get("FUSION_ALLOW_CODEX_EXEC") == "1" or detect_host(e) == "codex"
+    if detect_host(e) == "codex":
+        return True
+    return e.get("FUSION_ALLOW_CODEX_EXEC") != "0" and e.get("FUSION_CODEX_TRANSPORT", "cli") != "andrewcode"
 
 
 def claude_spawn_allowed(env: Mapping[str, str] | None = None) -> bool:
@@ -105,7 +107,7 @@ def route(peer: str, *, session: bool = False, env: Mapping[str, str] | None = N
         return Route(peer, "andrewcode-acp", "andrewcode", True, "andrewcode seat", DEFAULT_CODEX_MODEL)
     if gated:
         return Route(peer, "codex-exec", "codex", True, "codex exec allowed")
-    return Route(peer, "andrewcode-oneshot", "andrewcode", True, "andrewcode seat (codex exec gated)",
+    return Route(peer, "andrewcode-oneshot", "andrewcode", True, "andrewcode seat (codex exec disabled)",
                  DEFAULT_CODEX_MODEL)
 
 
@@ -118,4 +120,4 @@ def require(rt: Route) -> Route:
 def assert_exec_allowed(argv0: str, env: Mapping[str, str] | None = None) -> None:
     """Defence in depth: refuse to execute a codex binary without the gate."""
     if is_codex_binary(argv0) and not codex_exec_allowed(env):
-        raise PeerError("peer_not_allowed", "codex binary exec requires FUSION_ALLOW_CODEX_EXEC=1 or a codex host")
+        raise PeerError("peer_not_allowed", "codex binary exec is disabled (FUSION_ALLOW_CODEX_EXEC=0 or FUSION_CODEX_TRANSPORT=andrewcode)")

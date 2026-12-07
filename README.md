@@ -116,7 +116,7 @@ Fusion works without a configuration file: it discovers the CLIs on your `PATH`.
 | `FUSION_HOME` | Runtime form runs, journals and the reliability ledger. Also defaults to `~/.fusion`. |
 | `FUSION_BOARD` | HiveBoard database path. |
 | `FUSION_ALLOW_CLAUDE=1` | Enables the `fable` provider, which is off by default. |
-| `FUSION_ALLOW_CODEX_EXEC=1` | Lets the `codex` binary run on a non-Codex host. Otherwise the codex seat goes through AndrewCode. |
+| `FUSION_ALLOW_CODEX_EXEC=0` / `FUSION_CODEX_TRANSPORT=andrewcode` | Routes the codex seat through AndrewCode. By default it runs the real `codex` CLI. |
 | `FUSION_ANDREWCODE_ENTRY` | Path to the AndrewCode Node entry script. |
 | `FUSION_DASHBOARD_PORT` | Preferred dashboard port. Default `8765`. |
 

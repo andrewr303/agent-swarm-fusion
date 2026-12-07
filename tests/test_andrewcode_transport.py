@@ -218,6 +218,59 @@ else console.log(JSON.stringify({role: 'assistant', content: 'FAKE-OK'}));
 """
 
 
+FAKE_CODEX = """#!/usr/bin/env bash
+if [ "${1:-}" = exec ] && [ "${2:-}" = --help ]; then echo "  --skip-git-repo-check"; echo "  --ephemeral"; exit 0; fi
+printf '%s\\n' "$@" > "$FAKE_LOG"
+cat > "$FAKE_LOG.stdin"
+prev=""; for a in "$@"; do [ "$prev" = --output-last-message ] && echo CODEX-OK > "$a"; prev="$a"; done
+"""
+
+
+@unittest.skipIf(os.name == "nt", "fake codex is a bash script")
+class CodexCliSeatTests(unittest.TestCase):
+    """Default codex seat: the real `codex exec` contract, with a stub binary on PATH."""
+
+    def _run(self, *args, extra=None):
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            fake = work / "bin" / "codex"
+            fake.parent.mkdir()
+            fake.write_text(FAKE_CODEX, encoding="utf-8")
+            fake.chmod(0o755)
+            prompt, output, record = work / "p.txt", work / "out.txt", work / "argv.txt"
+            prompt.write_text("Return OK", encoding="utf-8")
+            env = {k: v for k, v in os.environ.items() if not k.startswith("FUSION_CODEX")}
+            env.update({"PATH": f"{fake.parent}{os.pathsep}{env.get('PATH', '')}", "FAKE_LOG": str(record),
+                        "FUSION_PYTHON": sys.executable, **(extra or {})})
+            result = subprocess.run([spawn._find_bash(), str(ROOT / "scripts/providers/codex.sh"),
+                                     str(prompt), str(output), *args],
+                                    capture_output=True, text=True, env=env, timeout=60)
+            argv = record.read_text(encoding="utf-8").splitlines() if record.exists() else []
+            stdin = Path(str(record) + ".stdin").read_text(encoding="utf-8") if argv else ""
+            text = output.read_text(encoding="utf-8") if output.exists() else ""
+            return result.returncode, text, argv, stdin
+
+    def test_default_runs_codex_exec_read_only_with_prompt_on_stdin(self):
+        code, text, argv, stdin = self._run()
+        self.assertEqual((code, text.strip()), (0, "CODEX-OK"))
+        self.assertEqual(argv[0], "exec")
+        self.assertEqual(argv[argv.index("-s") + 1], "read-only")
+        self.assertIn("--ephemeral", argv)
+        self.assertNotIn("-m", argv)  # no model given -> ~/.codex/config.toml decides
+        self.assertEqual(argv[-1], "-")
+        self.assertEqual(stdin, "Return OK")
+
+    def test_model_and_effort_are_forwarded(self):
+        code, _, argv, _ = self._run("gpt-6.2-sol", "high")
+        self.assertEqual(code, 0)
+        self.assertEqual(argv[argv.index("-m") + 1], "gpt-6.2-sol")
+        self.assertIn('model_reasoning_effort="high"', argv)
+
+    def test_danger_full_access_is_refused_before_codex_runs(self):
+        code, _, argv, _ = self._run("", "", "danger-full-access")
+        self.assertEqual((code, argv), (2, []))
+
+
 class IsolatedConsultSeatTests(unittest.TestCase):
     def _run(self, *, mode="ok", help_text=None, sandbox=None, timeout="20"):
         with tempfile.TemporaryDirectory() as directory:
@@ -226,7 +279,8 @@ class IsolatedConsultSeatTests(unittest.TestCase):
             prompt, output, record = work / "p.txt", work / "out.txt", work / "argv.json"
             prompt.write_text("Return OK", encoding="utf-8")
             env = {**os.environ, "FUSION_PYTHON": sys.executable, "FUSION_ANDREWCODE_ENTRY": str(work / "fake.js"),
-                   "FAKE_LOG": str(record), "FAKE_MODE": mode, "FUSION_ANDREWCODE_TIMEOUT": timeout}
+                   "FAKE_LOG": str(record), "FAKE_MODE": mode, "FUSION_ANDREWCODE_TIMEOUT": timeout,
+                   "FUSION_CODEX_TRANSPORT": "andrewcode"}  # legacy seat; the CLI default is tested below
             if help_text is not None:
                 env["FAKE_HELP"] = help_text
             args = [str(prompt), str(output), "gpt-6.1-sol", "low"] + ([sandbox] if sandbox else [])

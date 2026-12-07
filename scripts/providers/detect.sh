@@ -31,7 +31,8 @@ is_allowed() {
 probe() {
   local name="$1" bin="$2"
   if ! is_allowed "$name"; then echo "missing"; return; fi
-  if [ "$name" = "codex" ] || [ "$name" = "andrewcode" ]; then
+  # codex is the real Codex CLI unless FUSION_CODEX_TRANSPORT=andrewcode (legacy seat).
+  if [ "$name" = "andrewcode" ] || { [ "$name" = "codex" ] && [ "${FUSION_CODEX_TRANSPORT:-cli}" = "andrewcode" ]; }; then
     local entry="${FUSION_ANDREWCODE_ENTRY:-}"
     if [ -z "$entry" ]; then
       if [ -f 'C:/dev/andrew-code/apps/kimi-code/dist/main.mjs' ]; then
