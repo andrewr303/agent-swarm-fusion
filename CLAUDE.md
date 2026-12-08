@@ -33,7 +33,7 @@ selection is handled by `scripts/ultraswarm.sh` and saved under `~/.fusion/ultra
 |-----|----------------------------------------------|-------|
 | codex compatibility seat / AndrewCode | `node C:/dev/andrew-code/apps/kimi-code/dist/main.mjs -m <exact-alias> --thinking-effort <exact-effort> --prompt-file <UTF8-file> --output-format stream-json` | legacy sandboxed/ephemeral dispatch is blocked until equivalent controls are verified; native Codex host remains supported |
 | copilot 1.0 | `copilot -p "<text>" --model gemini-3.5-flash --allow-all-tools -s --no-color -C <dir>` | `-s` = response only |
-| opencode 1.17 | `opencode run -m opencode-go/glm-5.2 --variant high --format json --dir <dir> "<text>"` | parse JSON events for text |
+| opencode 2.4 | `(cd <dir> && opencode run -m opencode-go/glm-5.2#high --format json "<text>")` | parse JSON events for text; no `--dir`/`--variant` flags; `*-free` models take no `#variant` |
 | grok 0.2 | `grok --prompt-file <file> --output-format plain --always-approve --cwd <dir>` | **grok-build rejects `--effort` (HTTP 400)** — opt-in only |
 
 ## UltraCode / UltraSwarm integration

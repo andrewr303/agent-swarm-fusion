@@ -3,7 +3,7 @@
 #
 # Usage: opencode.sh <prompt_file> <out_file> [model] [variant]
 # Verified against opencode v2.3.2 help: the variant rides on the model id,
-#   opencode run -m <provider/model>#<variant> --format json --dir <dir> "<text>"
+#   (cd <dir> && opencode run -m <provider/model>#<variant> --format json "<text>")  # no --dir since 2.4
 # (no --variant flag; a model that already contains '#' or an empty variant is passed as-is).
 set -uo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -22,6 +22,7 @@ fusion_export_identity
 model_arg="$model"
 case "$model" in
   *'#'*) ;;
+  *-free|*:free) ;;  # the free models have no reasoning variants; sending one fails with provider.no-route
   *) [ -n "$variant" ] && model_arg="${model}#${variant}" ;;
 esac
 
@@ -52,11 +53,11 @@ log="$scratch/stream.log"
 prompt_text="$(fusion_prompt_text "$prompt_file" "$work")"
 
 _run() {
-  opencode run \
+  # opencode 2.4 dropped `run --dir`; the working directory is the process cwd.
+  ( cd "$work" && opencode run \
     -m "$model_arg" \
     --format json \
-    --dir "$win_work" \
-    "$prompt_text" > "$raw" 2> "$log"
+    "$prompt_text" ) > "$raw" 2> "$log"
 }
 
 fusion_timeout "$timeout_s" _run
