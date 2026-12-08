@@ -273,7 +273,7 @@ class ArgvParseTests(Sandbox):
             "codex-exec", PeerRequest(prompt="p", tools="write", cwd="/w"), binary="codex"))
         self.assertEqual(exec_json.build_argv("opencode-run", PeerRequest(prompt="hello", model="prov/mod#hi",
                                                                           cwd="/w"), binary="opencode"),
-                         ["opencode", "run", "-m", "prov/mod#hi", "--format", "json", "--dir", "/w", "hello"])
+                         ["opencode", "run", "-m", "prov/mod#hi", "--format", "json", "hello"])
         big = PeerRequest(prompt="x" * 17000, cwd="/w")
         a = exec_json.build_argv("opencode-run", big, binary="opencode", prompt_file="/w/.fusion-task.md")
         self.assertIn("/w/.fusion-task.md", a[-1])

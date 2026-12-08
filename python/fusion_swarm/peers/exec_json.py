@@ -216,7 +216,7 @@ def _build(transport: str, req: PeerRequest, binary: str, flags, prompt_file, sc
         argv.append("run")
         if req.model:
             argv += ["-m", req.model]
-        argv += ["--format", "json", "--dir", req.cwd or os.getcwd()]
+        argv += ["--format", "json"]  # opencode 2.4 has no --dir; the runner starts it in req.cwd
         text = render_prompt(transport, req)
         if len(text.encode("utf-8")) > OPENCODE_INLINE_MAX:
             if not prompt_file:
