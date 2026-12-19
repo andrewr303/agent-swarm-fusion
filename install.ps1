@@ -344,10 +344,43 @@ function Restore-FusionMarketplace([string]$HostName, [string]$Command, [string]
   }
 }
 
-function Register-Codex([string]$Command, [string]$PluginRoot, [string]$Market) {
-  $listing = Invoke-Checked $Command @('plugin','marketplace','list','--json') -Capture | ConvertFrom-Json
+function Get-CodexMarketplaceRoot([string]$Command, [string]$Market) {
+  try {
+    $listing = Invoke-Checked $Command @('plugin','marketplace','list','--json') -Capture | ConvertFrom-Json
+  } catch {
+    $listError = $_.Exception.Message
+    # Codex exits nonzero from `marketplace list` whenever any unrelated
+    # configured marketplace is broken. Query the target marketplace directly
+    # so unrelated entries cannot block Fusion installation.
+    if ($listError -notmatch 'failed to load marketplace') { throw }
+    Write-Warning "codex plugin marketplace list failed; querying '$Market' directly. Unrelated broken marketplaces were left untouched."
+    try {
+      $scoped = Invoke-Checked $Command @('plugin','list','--marketplace',$Market,'--available','--json') -Capture | ConvertFrom-Json
+    } catch {
+      throw "$($_.Exception.Message) (Marketplace list also failed: $listError)"
+    }
+    $entries = @()
+    if ($scoped) {
+      if ($scoped.installed) { $entries += @($scoped.installed) }
+      if ($scoped.available) { $entries += @($scoped.available) }
+    }
+    $entry = @($entries | Where-Object {
+      $_ -and $_.marketplaceName -eq $Market -and $_.marketplaceSource -and $_.marketplaceSource.source
+    }) | Select-Object -First 1
+    if (-not $entry) { return $null }
+    $source = $entry.marketplaceSource
+    if ($source.sourceType -and $source.sourceType -ne 'local') {
+      throw "Marketplace $Market uses non-local source '$($source.sourceType)'. Existing configuration was preserved."
+    }
+    return ([string]$source.source -replace '^\\\\\?\\', '')
+  }
   $existing = @($listing.marketplaces | Where-Object { $_.name -eq $Market })
-  $oldRoot = if ($existing.Count) { $existing[0].root } else { $null }
+  if ($existing.Count -and $existing[0].root) { return ([string]$existing[0].root -replace '^\\\\\?\\', '') }
+  return $null
+}
+
+function Register-Codex([string]$Command, [string]$PluginRoot, [string]$Market) {
+  $oldRoot = Get-CodexMarketplaceRoot $Command $Market
   $relocated = Set-FusionMarketplace 'codex' $Command $oldRoot $PluginRoot $Market
   try {
     Invoke-Checked $Command @('plugin','add',"fusion@$Market",'--json')

@@ -34,6 +34,15 @@ if kind == "codex" and args[:2] == ["plugin", "add"] and os.environ.get("FUSION_
 if args == ["--version"]:
     print(f"offline fixture {kind} 1.0")
 elif args[:3] == ["plugin", "marketplace", "list"]:
+    broken = [item.strip() for item in os.environ.get("FUSION_TEST_BROKEN_MARKETPLACE", "").split(",") if item.strip()]
+    if kind == "codex" and broken:
+        save()
+        lines = ["Error: failed to load marketplace(s):"] + [
+            f"- `{name}` at \\\\?\\C:\\missing\\{name}: marketplace root does not contain a supported manifest"
+            for name in broken
+        ]
+        print("\n".join(lines), file=sys.stderr)
+        raise SystemExit(1)
     print("Fixture stderr diagnostic, separate from JSON", file=sys.stderr)
     print(json.dumps({"marketplaces": state["marketplaces"]} if kind == "codex" else state["marketplaces"]))
 elif args[:3] == ["plugin", "marketplace", "add"]:
@@ -74,7 +83,60 @@ elif args[:2] in (["plugin", "add"], ["plugin", "install"], ["plugin", "update"]
     state["installed"] = [item for item in state["installed"] if item.get(identifier) != selector] + [record]
     print("Fixture plugin installed")
 elif args[:2] == ["plugin", "list"]:
-    print(json.dumps({"installed": state["installed"], "available": []} if kind == "codex" else state["installed"]))
+    if kind == "codex":
+        market = option("--marketplace")
+        broken = [item.strip() for item in os.environ.get("FUSION_TEST_BROKEN_MARKETPLACE", "").split(",") if item.strip()]
+        if market and market in broken:
+            save()
+            print(
+                "Error: failed to load configured marketplace snapshot(s):\n"
+                f"- `{market}` at \\\\?\\C:\\missing\\{market}: marketplace root does not contain a supported manifest",
+                file=sys.stderr,
+            )
+            raise SystemExit(1)
+        installed_records = []
+        for item in state["installed"]:
+            record = dict(item)
+            if "@" in record.get("pluginId", ""):
+                _, mp_name = record["pluginId"].split("@", 1)
+                if market and mp_name != market:
+                    continue
+                mp = next((m for m in state["marketplaces"] if m["name"] == mp_name), None)
+                if mp:
+                    record.setdefault("marketplaceName", mp_name)
+                    record.setdefault("marketplaceSource", {
+                        "sourceType": mp.get("sourceType", "local"),
+                        "source": mp["root"] if mp.get("sourceType", "local") != "local" else "\\\\?\\" + mp["root"],
+                    })
+            installed_records.append(record)
+        available_records = []
+        if "--available" in args:
+            installed_ids = {item.get("pluginId") for item in installed_records}
+            for mp in state["marketplaces"]:
+                if market and mp["name"] != market:
+                    continue
+                mp_manifest = Path(mp["root"]) / ".claude-plugin/marketplace.json"
+                if not mp_manifest.is_file():
+                    continue
+                data = json.loads(mp_manifest.read_text(encoding="utf-8"))
+                for plugin in data.get("plugins", []):
+                    plugin_id = f"{plugin['name']}@{mp['name']}"
+                    if plugin_id in installed_ids:
+                        continue
+                    available_records.append({
+                        "pluginId": plugin_id,
+                        "name": plugin["name"],
+                        "marketplaceName": mp["name"],
+                        "installed": False,
+                        "enabled": False,
+                        "marketplaceSource": {
+                            "sourceType": mp.get("sourceType", "local"),
+                            "source": mp["root"] if mp.get("sourceType", "local") != "local" else "\\\\?\\" + mp["root"],
+                        },
+                    })
+        print(json.dumps({"installed": installed_records, "available": available_records}))
+    else:
+        print(json.dumps(state["installed"]))
 elif args[:2] == ["plugin", "enable"]:
     for item in state["installed"]:
         if item["id"] == args[2]:

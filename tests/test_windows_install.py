@@ -194,6 +194,60 @@ class InstallerStorageTests(unittest.TestCase):
         self.assertTrue({"create_task", "start_task", "submit_task", "review_task", "send_message", "consume_delivery"} <= names)
         self.assertTrue(config["env"]["PATH"].startswith(str(Path(sys.executable).parent)))
 
+    def test_get_codex_marketplace_root_handles_unrelated_broken_marketplaces(self):
+        broken_error = RuntimeError(
+            "codex failed (exit 1). Error: failed to load marketplace(s):\n"
+            "- `ocr-local` at \\\\?\\C:\\dev\\Plugins\\OCR: marketplace root does not contain a supported manifest"
+        )
+        scoped = json.dumps({
+            "installed": [],
+            "available": [{
+                "pluginId": "fusion@fusion-hive",
+                "marketplaceName": "fusion-hive",
+                "marketplaceSource": {
+                    "sourceType": "local",
+                    "source": "\\\\?\\C:\\old\\fusion",
+                },
+            }],
+        })
+        with patch.object(installer, "run_checked", side_effect=[broken_error, scoped]) as mocked:
+            with contextlib.redirect_stderr(io.StringIO()):
+                root = installer.get_codex_marketplace_root("codex", "fusion-hive")
+        self.assertEqual(root, "C:\\old\\fusion")
+        self.assertEqual(
+            mocked.call_args_list[1].args,
+            ("codex", ["plugin", "list", "--marketplace", "fusion-hive", "--available", "--json"]),
+        )
+
+        # Missing target marketplace returns None.
+        with patch.object(installer, "run_checked", side_effect=[broken_error, '{"installed": [], "available": []}']):
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertIsNone(installer.get_codex_marketplace_root("codex", "fusion-hive"))
+
+        # Non-local target marketplace is refused instead of treated as a local path.
+        git_scoped = json.dumps({
+            "installed": [],
+            "available": [{
+                "pluginId": "fusion@fusion-hive",
+                "marketplaceName": "fusion-hive",
+                "marketplaceSource": {
+                    "sourceType": "git",
+                    "source": "https://example.invalid/fusion.git",
+                },
+            }],
+        })
+        with patch.object(installer, "run_checked", side_effect=[broken_error, git_scoped]):
+            with contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaisesRegex(RuntimeError, "non-local source 'git'"):
+                    installer.get_codex_marketplace_root("codex", "fusion-hive")
+
+        # Unrelated marketplace list errors propagate without fallback.
+        other_error = RuntimeError("codex failed (exit 7). permission denied")
+        with patch.object(installer, "run_checked", side_effect=[other_error]) as mocked:
+            with self.assertRaisesRegex(RuntimeError, "permission denied"):
+                installer.get_codex_marketplace_root("codex", "fusion-hive")
+        self.assertEqual(mocked.call_count, 1)
+
 
 @unittest.skipUnless(os.name == "nt", "Windows installers require Windows")
 class WindowsInstallerTests(unittest.TestCase):
@@ -452,6 +506,67 @@ class WindowsInstallerTests(unittest.TestCase):
             if fail:
                 self.assertIn("exit 7", result.stdout)
                 self.assertIn("Injected package download failure", result.stdout)
+
+    def test_codex_install_succeeds_with_unrelated_broken_marketplace(self):
+        env = {**self.env, "FUSION_TEST_BROKEN_MARKETPLACE": "codebase-wiki-local,ocr-local"}
+        result = self.run_install("install-codex.ps1", env=env)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        report = self.report()
+        self.assertEqual(report["status"], "complete")
+        self.assertEqual(report["hosts"]["codex"]["status"], "installed")
+        self.assertIn("unrelated broken marketplaces", (result.stdout + result.stderr).lower())
+        state = installer.read_object(self.root / "codex-fixture.json")
+        self.assertIn(["plugin", "list", "--marketplace", "fusion-hive", "--available", "--json"], state["commands"])
+        self.assertIn("unrelated", [item["name"] for item in state["marketplaces"]])
+        self.assertFalse(any(args[:3] == ["plugin", "marketplace", "remove"] for args in state["commands"]))
+
+    def test_codex_relocates_fusion_marketplace_with_unrelated_broken_marketplace(self):
+        old = self.root / "old-plugin"
+        old.mkdir()
+        installer.copy_surface(ROOT, old)
+        installer.atomic_json(self.root / "codex-fixture.json", {"commands": [], "installed": [],
+            "marketplaces": [{"name": "fusion-hive", "root": str(old), "path": str(old)},
+                             {"name": "unrelated", "root": "other", "path": "other"}]})
+        env = {**self.env, "FUSION_TEST_BROKEN_MARKETPLACE": "codebase-wiki-local"}
+        result = self.run_install("install-codex.ps1", env=env)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        state = installer.read_object(self.root / "codex-fixture.json")
+        fusion = next(item for item in state["marketplaces"] if item["name"] == "fusion-hive")
+        self.assertEqual(Path(fusion["root"]), self.program / "plugin")
+        self.assertEqual(len(state["marketplaces"]), 2)
+
+    def test_codex_fails_when_fusion_marketplace_itself_is_broken(self):
+        env = {**self.env, "FUSION_TEST_BROKEN_MARKETPLACE": "codebase-wiki-local,fusion-hive"}
+        result = self.run_install("install-codex.ps1", env=env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.report()["hosts"]["codex"]["status"], "failed")
+        failure = " ".join(self.report()["errors"])
+        self.assertIn("fusion-hive", failure)
+        self.assertIn("failed to load configured marketplace snapshot", failure)
+
+    def test_codex_shared_marketplace_is_preserved_with_unrelated_broken_marketplace(self):
+        old = self.root / "shared-marketplace"
+        (old / ".claude-plugin").mkdir(parents=True)
+        installer.atomic_json(old / ".claude-plugin/marketplace.json", {"name": "fusion-hive", "plugins": [
+            {"name": "fusion", "source": "./"}, {"name": "other", "source": "./other"}]})
+        installer.atomic_json(self.root / "codex-fixture.json", {"commands": [], "installed": [],
+            "marketplaces": [{"name": "fusion-hive", "root": str(old), "path": str(old)}]})
+        env = {**self.env, "FUSION_TEST_BROKEN_MARKETPLACE": "ocr-local"}
+        result = self.run_install("install-codex.ps1", env=env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("not exclusively owned", " ".join(self.report()["errors"]))
+        state = installer.read_object(self.root / "codex-fixture.json")
+        self.assertEqual(Path(state["marketplaces"][0]["root"]), old)
+        self.assertFalse(any(args[:3] in (["plugin", "marketplace", "remove"],
+                                         ["plugin", "marketplace", "add"]) for args in state["commands"]))
+
+    def test_codex_non_marketplace_list_failure_is_not_masked(self):
+        result = self.run_install("install-codex.ps1", env={**self.env, "FUSION_TEST_FAIL": "codex:plugin marketplace"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.report()["hosts"]["codex"]["status"], "failed")
+        self.assertIn("Injected host installation failure", " ".join(self.report()["errors"]))
+        state = installer.read_object(self.root / "codex-fixture.json")
+        self.assertFalse(any("--available" in args for args in state["commands"]))
 
 
 @unittest.skipIf(os.name == "nt", "POSIX installers require macOS/Linux")
@@ -727,6 +842,16 @@ class PosixInstallerTests(unittest.TestCase):
         self.assertFalse(
             any(args[:3] in (["plugin", "marketplace", "remove"], ["plugin", "marketplace", "add"]) for args in state["commands"])
         )
+
+    def test_codex_install_succeeds_with_unrelated_broken_marketplace(self):
+        env = {**self.env, "FUSION_TEST_BROKEN_MARKETPLACE": "codebase-wiki-local,ocr-local"}
+        result = self.run_install("install-codex.command", env=env)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        report = self.report()
+        self.assertEqual(report["status"], "complete")
+        self.assertEqual(report["hosts"]["codex"]["status"], "installed")
+        state = installer.read_object(self.root / "codex-fixture.json")
+        self.assertIn(["plugin", "list", "--marketplace", "fusion-hive", "--available", "--json"], state["commands"])
 
 
 if __name__ == "__main__":
