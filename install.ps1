@@ -170,20 +170,27 @@ function Find-GitBash {
     if (-not $candidate) { throw "The requested Git Bash was not found: $GitBash" }
     $candidates = @($candidate)
   } else {
-    $candidates = @(
+    $candidates = @()
+    if ($env:FUSION_BASH) { $candidates += $env:FUSION_BASH }
+    $candidates += @(
       (Join-Path $env:ProgramFiles 'Git\bin\bash.exe'),
       (Join-Path $env:LOCALAPPDATA 'Programs\Git\bin\bash.exe')
     )
     $git = Resolve-Executable 'git.exe'
     if ($git) { $candidates += Join-Path (Split-Path (Split-Path $git -Parent) -Parent) 'bin\bash.exe' }
+    $candidates += @(Get-Command 'bash.exe' -CommandType Application -All -ErrorAction SilentlyContinue |
+      ForEach-Object { $_.Source })
   }
   foreach ($candidate in $candidates | Select-Object -Unique) {
     if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
-    if ($candidate -match '\\(System32|Sysnative)\\') { throw 'Select Git for Windows Bash, not WSL Bash.' }
+    if ($candidate -match '\\(System32|Sysnative|WindowsApps)\\') {
+      if ($GitBash) { throw 'Select Git for Windows Bash, not WSL Bash.' }
+      continue
+    }
     try {
       $platform = Invoke-Checked $candidate @('-c', 'uname -s') -Capture
       if ($platform -notmatch '^(MINGW|MSYS)') { throw "Expected Git for Windows, got $platform" }
-      Invoke-Checked $candidate @('-c', 'command -v sed >/dev/null && command -v awk >/dev/null && command -v timeout >/dev/null') -Capture | Out-Null
+      Invoke-Checked $candidate @('-c', 'command -v sed >/dev/null && command -v awk >/dev/null') -Capture | Out-Null
       return $candidate
     } catch { if ($GitBash) { throw } }
   }

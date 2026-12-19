@@ -23,6 +23,7 @@ import hashlib
 import http.client
 import json
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -51,7 +52,14 @@ from fusion_swarm import (  # noqa: E402
     workspaces,
 )
 from fusion_swarm.contracts import TaskSpec  # noqa: E402
+from fusion_swarm.adapter import _find_bash  # noqa: E402
 import dashboard_server  # noqa: E402
+
+BASH = _find_bash() if os.name == "nt" else "/bin/bash"
+
+
+def bash_path(path: Path) -> str:
+    return shlex.quote(path.as_posix())
 
 
 class TestPillar4MacOSAndBoard(unittest.TestCase):
@@ -59,9 +67,9 @@ class TestPillar4MacOSAndBoard(unittest.TestCase):
         """Provider scripts must not crash under `/bin/bash -u` when extra args are empty."""
         common_sh = ROOT / "scripts" / "providers" / "_common.sh"
         cmd = [
-            "/bin/bash",
+            BASH,
             "-c",
-            f'set -uo pipefail; source "{common_sh}"; extra=(); printf "%s" "${{extra[@]+${{extra[@]}}}}"',
+            f'set -uo pipefail; source {bash_path(common_sh)}; extra=(); printf "%s" "${{extra[@]+${{extra[@]}}}}"',
         ]
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=10, check=False)
         self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -172,13 +180,13 @@ class TestPillar3OrchestrationUpgrades(unittest.TestCase):
 
             script = f"""
             set -uo pipefail
-            eval "$(sed -n '/^verify_repo_receipt()/,/^}}/p' "{ROOT / "scripts" / "ureview.sh"}")"
-            eval "$(sed -n '/^repo_read_status()/,/^}}/p' "{ROOT / "scripts" / "ureview.sh"}")"
-            verify_repo_receipt "{ws}" "{out_file}"
-            echo "STATUS_VERIFIED=$(repo_read_status "{ws}" "{out_file}" claude)"
-            echo "STATUS_DISABLED=$(repo_read_status "{ws}" "{disabled_out}" grok)"
+            eval "$(sed -n '/^verify_repo_receipt()/,/^}}/p' {bash_path(ROOT / "scripts" / "ureview.sh")})"
+            eval "$(sed -n '/^repo_read_status()/,/^}}/p' {bash_path(ROOT / "scripts" / "ureview.sh")})"
+            verify_repo_receipt {bash_path(ws)} {bash_path(out_file)}
+            echo "STATUS_VERIFIED=$(repo_read_status {bash_path(ws)} {bash_path(out_file)} claude)"
+            echo "STATUS_DISABLED=$(repo_read_status {bash_path(ws)} {bash_path(disabled_out)} grok)"
             """
-            proc = subprocess.run(["/bin/bash", "-c", script], capture_output=True, text=True, timeout=10, check=False)
+            proc = subprocess.run([BASH, "-c", script], capture_output=True, text=True, timeout=10, check=False)
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertIn("STATUS_VERIFIED=ok", proc.stdout)
             self.assertIn("STATUS_DISABLED=none", proc.stdout)

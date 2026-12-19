@@ -484,7 +484,8 @@ The installers are `install.sh`, `install.ps1` and the per-host `install-*.comma
 
 | Message | Cause | Fix |
 | --- | --- | --- |
-| `Select Git for Windows Bash, not WSL Bash.` (`install.ps1`) | The chosen `bash.exe` is under `System32` or `Sysnative`, which is WSL | Install Git for Windows and pass its Bash (`-GitBash`). The Python adapters also pin Git Bash and honor `FUSION_BASH` (`adapter._find_bash`) |
+| WSL disk attach error from `bash install.sh` in PowerShell | Windows resolved `bash` to WSL, not Git Bash | Run `.\install.ps1` or a host-specific PowerShell installer instead; repairing WSL is not required for Fusion |
+| `Select Git for Windows Bash, not WSL Bash.` (`install.ps1`) | The chosen `bash.exe` is a Windows WSL launcher | Install Git for Windows and pass its Bash (`-GitBash`). The Python adapters also pin Git Bash and honor `FUSION_BASH` (`adapter._find_bash`) |
 | `Bash with sed and awk was not found. Use --bash /path/to/bash.` | No usable Bash | Install Bash, or pass `--bash` |
 | `The selected Python must be 3.10+ with SQLite support.` or `Python 3.10+ was not found after installation. Rerun in a new terminal or use --python /path/to/python3.` | Python too old, or not yet on `PATH` after an install | Open a new terminal or pass `--python` |
 | `Homebrew (brew) is required to install <package> automatically on macOS.` | A dependency is missing and `brew` is absent | Install Homebrew, or install the package yourself and rerun |
