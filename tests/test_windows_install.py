@@ -128,6 +128,18 @@ class InstallerStorageTests(unittest.TestCase):
             installer.install_runtime(ROOT, ROOT.parent, sys.executable, None)
         self.assertFalse((ROOT.parent / "fusion-install.json").exists())
 
+    def test_copy_normalizes_shell_line_endings_without_changing_source(self):
+        source = self.root / "source"
+        installer.copy_surface(ROOT, source)
+        for relative in ("install.sh", "scripts/fusion.sh", "install.command"):
+            path = source / relative
+            path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
+        target = self.root / "copy"
+        installer.copy_surface(source, target)
+        for relative in ("install.sh", "scripts/fusion.sh", "install.command"):
+            self.assertIn(b"\r\n", (source / relative).read_bytes())
+            self.assertNotIn(b"\r\n", (target / relative).read_bytes())
+
     def test_unowned_install_root_is_preserved(self):
         destination = self.root / "program"
         (destination / "bin").mkdir(parents=True)
@@ -237,6 +249,11 @@ class WindowsInstallerTests(unittest.TestCase):
             creationflags=subprocess.CREATE_NO_WINDOW)
         self.assertEqual(shim.returncode, 0, shim.stdout + shim.stderr)
         self.assertEqual(len(json.loads(shim.stdout)["forms"]), 16)
+        route = subprocess.run([str(self.bash), str(self.program / "plugin/scripts/fusion.sh"), "route", "review a change"],
+            env=self.env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15,
+            creationflags=subprocess.CREATE_NO_WINDOW)
+        self.assertEqual(route.returncode, 0, route.stdout + route.stderr)
+        self.assertIn("MODE=", route.stdout)
 
     def test_host_failure_returns_nonzero_and_finishes_other_hosts(self):
         result = self.run_install(env={**self.env, "FUSION_TEST_FAIL": "claude:plugin install"})
@@ -281,6 +298,38 @@ class WindowsInstallerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertFalse(self.program.exists())
         self.assertFalse(list(self.root.glob("*-fixture.json")))
+
+    def test_runtime_only_discovers_git_bash_without_wsl(self):
+        result = subprocess.run([self.shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+            str(ROOT / "install.ps1"), "-InstallRoot", str(self.program),
+            "-AndrewCodeHome", str(self.root / "andrewcode-home"), "-Python", sys.executable,
+            "-NoRegister", "-SkipDependencies", "-SkipJq", "-NoPathUpdate"],
+            env={**self.env, "FUSION_BASH": ""}, capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=90, creationflags=subprocess.CREATE_NO_WINDOW)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        runtime = installer.read_object(self.program / "runtime.json")
+        self.assertEqual(Path(runtime["bash"]).resolve(), self.bash.resolve())
+        self.assertEqual(self.report()["status"], "complete")
+
+    def test_git_bash_discovery_honors_environment_without_requiring_timeout(self):
+        fixture = self.root / "portable" / "bash.exe"
+        fixture.parent.mkdir()
+        fixture.touch()
+        harness = self.root / "bash-discovery.ps1"
+        harness.write_text(
+            '. $env:FUSION_TEST_INSTALLER\n'
+            'function Invoke-Checked([string]$Command, [string[]]$Arguments, [switch]$Capture) {\n'
+            '  if ($Arguments[1] -eq "uname -s") { return "MINGW64_NT" }\n'
+            '  if ($Arguments[1] -match "timeout") { throw "timeout is optional" }\n'
+            '}\n'
+            '$found = Find-GitBash\n'
+            'if ($found -ne $env:FUSION_BASH) { throw "Wrong Bash: $found" }\n',
+            encoding="utf-8")
+        result = subprocess.run([self.shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(harness)],
+            env={**self.env, "FUSION_TEST_INSTALLER": str(ROOT / "install.ps1"), "FUSION_BASH": str(fixture)},
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15,
+            creationflags=subprocess.CREATE_NO_WINDOW)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_claude_local_source_is_verified_even_when_inventory_cache_is_stale(self):
         env = {**self.env, "FUSION_TEST_CLAUDE_LOAD_IN_PLACE": "1"}

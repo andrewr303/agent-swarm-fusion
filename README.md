@@ -25,7 +25,29 @@ The repository ships 54 command files under `commands/` and 24 skill directories
 
 ## Install
 
-You need Python 3.10 or newer with `sqlite3` and Bash. At least one host CLI (Claude Code, Codex CLI or AndrewCode) is needed for the slash commands. Provider CLIs matter only when you dispatch real work.
+You need Python 3.10 or newer with `sqlite3` and Bash. At least one host CLI (Claude Code, Codex CLI or AndrewCode) is needed for the slash commands. Provider CLIs matter only when you dispatch real work. The installer can install missing dependencies; it makes no model calls and does not sign you in.
+
+### Windows (PowerShell)
+
+```powershell
+git clone https://github.com/andrewr303/agent-swarm-fusion.git
+cd agent-swarm-fusion
+.\install.ps1 -DryRun                  # preview without changes
+.\install-claude-code.ps1              # or install-codex.ps1 / install-andrewcode.ps1
+# .\install-all.ps1                    # all three hosts, including AndrewCode
+```
+
+If script execution is blocked, run the chosen installer with a process-local bypass:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install-claude-code.ps1
+```
+
+Windows needs **Git for Windows Bash**, not WSL Bash; the installer discovers it or installs missing dependencies using WinGet. A bare `bash install.sh` in PowerShell may launch WSL and fail if its distribution is broken. Running `.\install.sh` uses the Windows file association and does not reliably execute the installer. Neither command repairs WSL; use the PowerShell installer above instead. For offline setup, supply existing dependencies and add `-SkipDependencies -SkipJq`. To pin a nonstandard Git Bash, add `-GitBash 'C:\path\to\Git\bin\bash.exe'`.
+
+The default installation is `%LOCALAPPDATA%\Fusion`; inspect `logs\latest-install.json` there if a requested host fails. Open a new terminal and run `fusion forms --json` to check the runtime. Restart the host before using Fusion. AndrewCode is a personal fork and may require `-AndrewCodeSource C:\path\to\andrew-code`; the all-host installer reports failure if any requested host cannot be registered.
+
+### macOS / Linux
 
 ```bash
 git clone https://github.com/andrewr303/agent-swarm-fusion.git
@@ -34,11 +56,11 @@ bash install.sh --dry-run            # prints the plan, changes nothing
 bash install.sh --hosts claude       # or codex, andrewcode; omit --hosts for all three
 ```
 
-On Windows run `.\install-all.ps1`. The installer copies a slim package to an install root, verifies it, and registers it through each host's own plugin commands. Installing signs you in to nothing and makes no model calls. Per-host steps, the runtime-only install and verification are in [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md). Every installer option is in [INSTALL.md](INSTALL.md). Host guides: [CODEX.md](CODEX.md) for Codex, and [KIMI.md](KIMI.md) for AndrewCode, which reads `kimi.plugin.json`.
+The installer copies a slim package, verifies it, and registers it through each host's plugin commands. Per-host steps, runtime-only installation and verification are in [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md). All options are in [INSTALL.md](INSTALL.md). Host guides: [CODEX.md](CODEX.md) and [KIMI.md](KIMI.md).
 
 ## Quick start
 
-These commands need no host and no model account. Run them from a checkout. The scratch state directory keeps anything they write out of `~/.fusion`.
+These commands need no host and no model account. On macOS/Linux, run them from a checkout. The scratch state directory keeps anything they write out of `~/.fusion`.
 
 ```bash
 export PYTHONPATH=python FUSION_STATE_DIR="$(mktemp -d)"

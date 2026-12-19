@@ -37,10 +37,21 @@ macOS Finder, keeps diagnostics visible and preserves the exit code. Pass
 Run from this checkout:
 
 ```powershell
+.\install.ps1 -DryRun
+.\install-claude-code.ps1
+# Or install all three hosts:
 .\install-all.ps1
 # Double-click friendly equivalent:
 .\install.bat
 ```
+
+Do not use `bash install.sh` from PowerShell: `bash` may resolve to WSL, which
+can fail independently of Fusion. `.\install.sh` uses the Windows file
+association and is not a reliable installer invocation. Use the PowerShell
+entry points; they find Git for Windows Bash without requiring WSL. For an
+unusual Git installation, pass `-GitBash 'C:\path\to\Git\bin\bash.exe'`.
+New clones retain LF endings for shell scripts; the installer also normalizes
+the installed copy from older CRLF checkouts without changing the source.
 
 If PowerShell blocks local scripts:
 

@@ -171,6 +171,13 @@ def copy_surface(source: Path, target: Path) -> None:
             if linked_path(src) or not src.resolve().is_relative_to(source):
                 raise ValueError(f"Linked source files are not packaged: {src}")
             shutil.copy2(src, target / filename)
+    # Existing Windows checkouts may have CRLF scripts despite .gitattributes.
+    for pattern in ("*.sh", "*.command"):
+        for script in target.rglob(pattern):
+            if script.is_file() and not linked_path(script):
+                content = script.read_bytes()
+                if b"\r\n" in content:
+                    script.write_bytes(content.replace(b"\r\n", b"\n"))
     if os.name != "nt":
         for pattern in ("*.sh", "*.command"):
             for script in target.rglob(pattern):
