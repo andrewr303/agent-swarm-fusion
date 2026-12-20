@@ -761,12 +761,67 @@ def restore_fusion_marketplace(host_name: str, command: str, previous_root: str 
         run_checked(command, ["plugin", "install", f"fusion@{market}", "--scope", scope], cwd=cwd)
 
 
-def register_codex(command: str, plugin_root: str, market: str, install_root: Path) -> None:
-    raw = run_checked(command, ["plugin", "marketplace", "list", "--json"], capture=True)
+def _strip_win_verbatim(value: str) -> str:
+    return value[4:] if value.startswith("\\\\?\\") else value
+
+
+def get_codex_marketplace_root(command: str, market: str) -> str | None:
+    try:
+        raw = run_checked(command, ["plugin", "marketplace", "list", "--json"], capture=True)
+    except RuntimeError as exc:
+        list_error = str(exc)
+        # Codex exits nonzero from `marketplace list` whenever any unrelated
+        # configured marketplace is broken. Query the target marketplace directly
+        # so unrelated entries cannot block Fusion installation.
+        if "failed to load marketplace" not in list_error.lower():
+            raise
+        print(
+            f"WARNING: codex plugin marketplace list failed; querying '{market}' directly. "
+            "Unrelated broken marketplaces were left untouched.",
+            file=sys.stderr,
+        )
+        try:
+            scoped_raw = run_checked(
+                command,
+                ["plugin", "list", "--marketplace", market, "--available", "--json"],
+                capture=True,
+            )
+        except RuntimeError as scoped_exc:
+            raise RuntimeError(f"{scoped_exc} (Marketplace list also failed: {list_error})") from None
+        scoped = json.loads(scoped_raw)
+        entries: list[dict] = []
+        if isinstance(scoped, dict):
+            for key in ("installed", "available"):
+                items = scoped.get(key)
+                if isinstance(items, list):
+                    entries.extend(item for item in items if isinstance(item, dict))
+        entry = next(
+            (
+                item for item in entries
+                if item.get("marketplaceName") == market
+                and isinstance(item.get("marketplaceSource"), dict)
+                and item["marketplaceSource"].get("source")
+            ),
+            None,
+        )
+        if entry is None:
+            return None
+        source = entry["marketplaceSource"]
+        source_type = source.get("sourceType")
+        if source_type and source_type != "local":
+            raise RuntimeError(
+                f"Marketplace {market} uses non-local source '{source_type}'. Existing configuration was preserved."
+            )
+        return _strip_win_verbatim(str(source["source"]))
     listing = json.loads(raw)
     marketplaces = listing.get("marketplaces", []) if isinstance(listing, dict) else []
     existing = [item for item in marketplaces if isinstance(item, dict) and item.get("name") == market]
-    old_root = existing[0].get("root") if existing else None
+    root = existing[0].get("root") if existing else None
+    return _strip_win_verbatim(str(root)) if root else None
+
+
+def register_codex(command: str, plugin_root: str, market: str, install_root: Path) -> None:
+    old_root = get_codex_marketplace_root(command, market)
     relocated = set_fusion_marketplace("codex", command, old_root, plugin_root, market, "user")
     try:
         run_checked(command, ["plugin", "add", f"fusion@{market}", "--json"])
