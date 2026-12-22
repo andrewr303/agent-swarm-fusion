@@ -14,18 +14,19 @@ There is no CI, so run these yourself. All of them are offline.
 bash tests/validate.sh                                   # main check, under a minute
 PYTHONPATH=python python3 -m unittest tests.test_graph   # one module
 PYTHONPATH=python python3 -m unittest discover -s tests  # everything, about 5 minutes
-bash scripts/ultracode.sh test                           # after touching ultracode/ or its bridge; `doctor` checks the local setup
+bash scripts/ultracode.sh test                           # after touching ultracode/ or its bridge
 ```
 
 - `validate.sh` also greps the skill files for required strings, because ordinary tests miss a prompt regression. Other tests pin docs. If a pinned string is stale, fix the text and the test together.
+- Of the `scripts/ultracode.sh` verbs, only `test` and `doctor` are safe checks. `launch` starts a proxy, and `install` runs UltraCode's own installer on this machine.
 - `validate.sh` runs only some of the unit modules. Run the full suite after engine changes. A few tests fail without a local AndrewCode checkout; see "Known environment-dependent failures" in `CONTRIBUTING.md`.
 
 ## Rules
 
 - Do not run a real provider CLI to check a change. Offline, use `--dry-run`, the fake CLIs in `tests/fixtures/fake_cli/`, or a fake AndrewCode entry through `FUSION_ANDREWCODE_ENTRY`, as `tests/test_andrewcode_transport.py` does.
 - The one live check is `tests/smoke-providers.sh`. It sends a paid prompt to every provider, so run it only after the model, effort and security controls have been verified.
-- Never call the standalone Codex CLI, not even for help or version, and never bypass an adapter that fails closed. The `codex` seat goes through AndrewCode with tools disabled (`--disable-tools --ephemeral`). Restricted dispatch that needs tools or a sandbox stays blocked until equivalent controls are verified.
-- Prompts reach a CLI through a UTF-8 `--prompt-file`, stdin, or one `"$(cat file)"` argument. Never interpolate them into a double-quoted command string, because that allows shell injection.
+- Never call the standalone Codex CLI, not even for help or version, and never bypass an adapter that fails closed. The `codex` seat (`scripts/providers/codex.sh`) goes through AndrewCode with tools disabled (`--disable-tools --ephemeral`). The gated `codex exec` route in `python/fusion_swarm/peers/policy.py` is existing product behavior. Test it with a fake CLI only. Restricted dispatch that needs tools or a sandbox stays blocked until equivalent controls are verified.
+- Prompts reach a CLI through a UTF-8 `--prompt-file` (always for AndrewCode and Grok), stdin, or one `"$(cat file)"` argument. Never interpolate them into a double-quoted command string, because that allows shell injection. For the argument form, use `fusion_prompt_text` from `scripts/providers/_common.sh`, which moves a long prompt into a file so it does not overflow the command line.
 - UltraCode stays session-scoped. Do not edit global `~/.claude` settings, and do not commit `ultracode/config.json` or `ultracode.env`.
 - The engine uses only the Python standard library. It ports patterns from the `swarms` package but must not depend on it.
 
