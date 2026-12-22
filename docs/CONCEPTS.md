@@ -16,7 +16,7 @@ Three layers do different jobs:
 | Fusion | skills, `scripts/*.sh`, `python/fusion_swarm/` | Decides how to collaborate, moves bytes, keeps books. Contains no model. |
 | Provider | codex seat, copilot, opencode, grok, kimi, andrewcode, agy, fable | A local model CLI that Fusion dispatches to. |
 
-The split is stated in the scripts. `scripts/fusion.sh` says the conductor "does all reasoning/judging/synthesis" and the script "only moves bytes and keeps books". `CLAUDE.md` puts it as "the skill prose *is* the program". The consequence is that most orchestration logic lives in markdown under `skills/`, and the Python and bash code is deliberately dumb plumbing plus validators.
+The split is stated in the scripts. `scripts/fusion.sh` says the conductor "does all reasoning/judging/synthesis" and the script "only moves bytes and keeps books". `AGENTS.md` puts it as "The skill prose is the program". The consequence is that most orchestration logic lives in markdown under `skills/`, and the Python and bash code is deliberately dumb plumbing plus validators.
 
 ### Which host is in charge
 
@@ -161,7 +161,7 @@ These are rules the plugin keeps even when they make a run look less impressive.
 | Fail-closed spec validation | Unknown fields, unknown providers, impossible depth or counts and malformed contracts are errors, never coerced. | `designer.parse_swarm_spec` and `validate_spec` (SwarmSpec), `contracts.TaskSpec.check`, `identities.SpawnLimits.can_spawn`, `team.compile_spec` | Code. `tests/test_designer.py`, `tests/test_identities.py`, `tests/test_team.py`, `tests/test_slash_hive_designer_board.py` (`test_fail_closed_parse_and_validate`) |
 | Explicit models, no implicit fallback | A native team uses exactly the seats and models the user named. Claude is never added silently. A selected AndrewCode roster never falls back to another CLI. | `team.compile_spec` rejects a model outside `allowed_models` and Claude-backed seats without `--allow-claude`. `model_selection.py` ("No third-party CLI or built-in provider/model fallback is used with a selection"). `scripts/providers/fable.sh` needs `FUSION_ALLOW_CLAUDE=1`. | Code. `tests/test_team.py` (`test_unknown_seats_models_and_claude_adapter_are_not_substituted`), `tests/test_model_selection.py`, `tests/test_provider_boundaries.py` |
 | Deterministic gates outrank opinion | A passing or failing check beats any model vote. | `SYSTEM.md` item 7. Tournament matches prefer an execution verdict over a judge. | Prose in `SYSTEM.md`. Code in `forms/tournament.py` (`tests/test_forms_a.py`, `test_tournament_both_orders_and_exec_beats_judge`) |
-| Injection-safe dispatch | Prompts go to providers through a prompt file or a single `"$(cat file)"` argument, never interpolated into a command string. Panelist output is treated as untrusted data. | `CLAUDE.md` hard rules, `scripts/providers/*.sh` | Partial: `tests/test_provider_scripts.py` asserts the `--prompt-file` argv for kimi. The rule for the other adapters is a code convention |
+| Injection-safe dispatch | Prompts go to providers through a prompt file or a single `"$(cat file)"` argument, never interpolated into a command string. Panelist output is treated as untrusted data. | `AGENTS.md` rules, `scripts/providers/*.sh` | Partial: `tests/test_provider_scripts.py` asserts the `--prompt-file` argv for kimi. The rule for the other adapters is a code convention |
 
 ### What fail-closed looks like
 
@@ -275,7 +275,7 @@ The same spine runs under the runtime forms and Python engine patterns, with the
 
 These are mismatches and ambiguities found while writing this page.
 
-- Some skill prose and script comments call the conductor "Codex" (for example `skills/fusion-orchestrate/SKILL.md` and the headers of `route.sh` and `fusion.sh`), while `CLAUDE.md` describes the conductor as Claude. The conductor is whichever host loaded the skill. The bash default of `FUSION_HOST=codex` is a legacy default, not a statement about your host.
+- Some skill prose and script comments call the conductor "Codex" (for example `skills/fusion-orchestrate/SKILL.md` and the headers of `route.sh` and `fusion.sh`). The conductor is whichever host loaded the skill. The bash default of `FUSION_HOST=codex` is a legacy default, not a statement about your host.
 - `plugin.json` describes the plugin as having "16 forms, six workflows". Both are verified in source: 16 is `len(strategies.REGISTRY)` (the native team forms), and six is `len(strategies.WORKFLOWS)`: `feature-delivery`, `reproduce-build-verify`, `migration-waves`, `contract-first-api`, `review-and-revise` and `ci-repair`. The workflows are job-stage templates for native teams, not slash commands. They are separate from the 10 runtime forms and from the 54 command files.
 
 ## Related

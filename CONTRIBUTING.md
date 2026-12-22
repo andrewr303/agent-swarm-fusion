@@ -4,7 +4,7 @@ This file is for people changing the plugin itself: its Python engine, provider 
 
 The repository is named `agent-swarm-fusion`. The plugin id, the `/fusion:*` slash commands, the Python package (`fusion_swarm`), the MCP servers (`fusion-coordination`, `fusion-board`) and the `FUSION_*` environment variables keep the `fusion` name. Do not rename them.
 
-[CLAUDE.md](CLAUDE.md) holds the original developer notes that agents read when working in this repo. This page is the human-facing version and is checked against the code.
+[AGENTS.md](AGENTS.md) holds the short notes that coding agents load when they work in this repo (`CLAUDE.md` only imports it). This page has the detail and is checked against the code.
 
 ## Set up
 
@@ -59,7 +59,7 @@ These are the invariants the project relies on. Each row names what enforces it 
 | Prompts never get interpolated into a double-quoted command string. They go through a UTF-8 `--prompt-file`, stdin, or one `"$(cat file)"` argument. | Convention stated in `scripts/providers/_common.sh`. `tests/test_provider_scripts.py` checks each adapter's argv against fake CLIs. There is no single grep that proves the rule, so review adapter changes by eye |
 | Diversity is real model families. Correlated harnesses are not counted as independent votes. | `adapter.CORRELATION_GROUPS` and `PROVIDER_META` in `python/fusion_swarm/adapter.py` |
 | The graph scheduler is dataflow, not waves. It waits on the first finished future and recomputes readiness per node. | `tests/test_graph.py`, `TestExecution.test_dataflow_not_waves` |
-| The graph call cap is checked when a node is submitted, not after spending. `DEFAULT_BUDGET` in `python/fusion_swarm/graph.py` sets `max_nodes` 64 and `max_calls` 200. | The submit-time check is in `python/fusion_swarm/graph.py` (`calls + cost > call_cap`, line 742) and `CLAUDE.md` states the rule. `tests/test_graph.py` has `test_node_cap_is_hard` and `test_call_budget_blocks_before_spending` (the up-front estimate refuses). No test drives the submit-time branch, so review changes to it by eye |
+| The graph call cap is checked when a node is submitted, not after spending. `DEFAULT_BUDGET` in `python/fusion_swarm/graph.py` sets `max_nodes` 64 and `max_calls` 200. | The submit-time check is in `python/fusion_swarm/graph.py` (`calls + cost > call_cap`, line 742). `tests/test_graph.py` has `test_node_cap_is_hard` and `test_call_budget_blocks_before_spending` (the up-front estimate refuses). No test drives the submit-time branch, so review changes to it by eye |
 | The knowledge graph keys an entity on type, name and source, so two sources saying "J. Smith" stay two mentions until a fusion step merges them. | `tests/test_graph.py` (the `J. Smith` tests near line 640) |
 | `kg` and `gate` have an empty roster in `modes_catalog.py`, so the dashboard grows no controls that do nothing. | `tests/test_mode_contract_map.py` (`test_gate_dispatches_no_panelist`) |
 | Per-mode override keys in `config/defaults.env` ship commented out and empty. | `tests/test_dashboard_schema.py` (`test_defaults_env_per_mode_keys_all_commented`) |
@@ -67,9 +67,11 @@ These are the invariants the project relies on. Each row names what enforces it 
 | All plugin manifests carry the same version. | `tests/test_hive_docs.py` (`test_version_is_hive`) |
 | The plugin has no third-party Python dependency, and no dependency on the `swarms` package. | Absence of any dependency manifest. Review new imports |
 
-Cross-platform notes that bite contributors (from `CLAUDE.md` and `_common.sh`):
+Cross-platform notes that bite contributors:
 
 - Git Bash has no GNU `timeout`, so `_common.sh` ships a pure-bash `fusion_timeout`. Use it in adapters.
+- Native Windows CLIs need Windows paths for directory and file arguments. Wrap them in `fusion_winpath`, which does nothing on POSIX.
+- Scripts run under `set -u`, and macOS bash 3.2 treats `"${arr[@]}"` on an empty array as an unbound variable. Write `${arr[@]+"${arr[@]}"}`.
 - On Windows, `subprocess.run(["bash", ...])` can resolve to WSL bash. `adapter._find_bash()` pins Git Bash and honors `FUSION_BASH`. `adapter._fs()` forward-slashes every path handed to bash.
 - Adapter exit codes are uniform: `0` success, `127` CLI not installed, `124` timeout, `1` runtime failure.
 
@@ -153,7 +155,7 @@ A mode is a `commands/<mode>.md` file. `modes_catalog.py` parses it, so the cata
    - Patterns that do not flow through `adapter.dispatch` belong in `PER_MODE_UNENFORCEABLE` so no override control is generated that nothing reads.
 4. Update `skills/fusion-orchestrate/references/collaboration-modes.md` (numbered `## N. \`mode\`` headings, pinned by `tests/test_conductor_docs.py`) and the mode table in `skills/fusion-orchestrate/SKILL.md`.
 5. If users should be routed to it from a free-text task, add a signal in `scripts/route.sh`.
-6. Add invariant greps to `tests/validate.sh` step 6 for any load-bearing prose, using the `check <file> <regex> <label>` helper. `CLAUDE.md` calls this updating "validate.sh's mode list". The script has no single list, only per-mode `check` blocks.
+6. Add invariant greps to `tests/validate.sh` step 6 for any load-bearing prose, using the `check <file> <regex> <label>` helper. The script has no single mode list, only per-mode `check` blocks.
 7. Document the mode in [docs/MODES.md](docs/MODES.md). `tests/test_hive_docs.py` pins some strings in that page and the README, so run it after editing either.
 8. Run the gate tests:
 
@@ -195,7 +197,7 @@ A provider has a bash adapter, a detection entry, engine metadata and a catalog 
 6. `config/defaults.env`: add `FUSION_<PROVIDER>_MODEL` and, if the CLI honors it, `_EFFORT`.
 7. Tests: add a fake CLI under `tests/fixtures/fake_cli/` and cases in `tests/test_provider_scripts.py`. For anything that touches Codex or Claude, also read `python/fusion_swarm/peers/policy.py` and `tests/test_peers_core.py`.
 
-Do not change an adapter's flags without running its offline transport check. `CLAUDE.md` notes two hard limits. Never call the standalone Codex CLI, even for `--help` or `--version`, and never bypass a fail-closed adapter. For the AndrewCode seat, test with a fake entry through `FUSION_ANDREWCODE_ENTRY`, as `tests/test_andrewcode_transport.py` does.
+Do not change an adapter's flags without running its offline transport check. `AGENTS.md` notes two hard limits. Never call the standalone Codex CLI, even for `--help` or `--version`, and never bypass a fail-closed adapter. For the AndrewCode seat, test with a fake entry through `FUSION_ANDREWCODE_ENTRY`, as `tests/test_andrewcode_transport.py` does.
 
 The fusion ledger schema is documented in `skills/fusion-orchestrate/references/learning.md`. If you change the schema, update that file and its record example.
 
@@ -211,6 +213,26 @@ The fusion ledger schema is documented in `skills/fusion-orchestrate/references/
 The nested `skills/ultimate-review/` tree is a separate vendored package with its own `README.md`, `commands/` and `skills/`. `validate.sh` step 4 finds its `SKILL.md` too.
 
 At the time of writing, `find skills -name SKILL.md | wc -l` returned 24.
+
+## Change the graph engine
+
+The graph rows in [Rules that must not regress](#rules-that-must-not-regress) apply. Also:
+
+- Do not simplify the loop in `_run_once` back to waves. The original port held every node to the slowest node in its level.
+- `reduce`, `gate` and `human` nodes must stay at zero dispatches (`Node.dispatches()`). The call estimate, the call cap and the rule against paying an agent to flatten a list all depend on it.
+- Keep the call-cap check in the main loop, where nodes are submitted, not in the worker thread. A budget enforced after spending is not a budget.
+- Do not merge entities when they are written. An automatic wrong merge is far worse than a missed one.
+- `match_score` in `kgraph.py` weights only the layers that carry evidence. Fixed weights put an isolated pair with identical names below the reject floor, so the graph never proposed its most obvious duplicates.
+- To add a `kg --op`, extend `kgraph.run()` and the op list in the usage text at the top of `python/fusion_swarm/__main__.py`. `commands/graph.md` and `skills/fusion-graph/SKILL.md` list the ops that hosts are told about.
+
+## Change Ultimate Review
+
+`scripts/ureview.sh` only moves bytes. `tests/test-ureview.sh` covers it offline: `--dry-run` builds the real prompt and skips dispatch.
+
+- Keep the two consult prompts in the script, not in the skill prose. They are fixed contracts. In prose, a review could be reworded from run to run without anyone noticing, and the gate results would stop being comparable.
+- `REPO_READ` decides how far a review can be trusted. Passing `--repo` does not prove the reviewer could read the snapshot: on Windows the Codex CLI sandbox failed to start a shell in both `read-only` and `workspace-write`. Do not fix `blocked` by loosening the sandbox. Paste the relevant code into the plan or implementation notes instead. MetaLoop proposal mode has the same failure on that platform. The states are listed in [Troubleshooting](docs/TROUBLESHOOTING.md#review-runs-fusionultimate-review).
+- `init` resumes an existing run directory and does not reset it. It keeps `task.txt`, which both prompts embed, and `decisions.md`, which is append-only. A different task needs a different run directory.
+- Keep the round limits listed under "Bounds" in `skills/fusion-ultimate-review/SKILL.md`. They are what makes the loop end. Two models that have each stated a position twice converge on confidence, not truth.
 
 ## Docs that tests pin
 
