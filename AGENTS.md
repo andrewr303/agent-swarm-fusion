@@ -6,6 +6,22 @@ Fusion lets a host agent (Claude Code, Codex CLI or AndrewCode) run other model 
 - `CODEX.md`, `KIMI.md`, `SYSTEM.md` and `ultracode/AGENTS.md` are written for plugin users, not for work on this repo. One exception: the "Local transport constraints" at the top of `ultracode/AGENTS.md` also apply when you edit `ultracode/`, which is vendored.
 - The repo is `agent-swarm-fusion`, but the plugin id, `/fusion:*` commands, `fusion_swarm` package, MCP servers and `FUSION_*` variables keep the `fusion` name. Do not rename them.
 
+## Skills
+
+At the start of every task, and again when the task changes, load each skill whose trigger matches before you act. Repo skills are in `.claude/skills/<name>/SKILL.md`, with the same copies in `.agents/skills/`. The root `skills/` folder is the plugin itself, not these.
+
+| When | Skill |
+| --- | --- |
+| Any coding task: writing, fixing, refactoring or reviewing code, or choosing a dependency | `ponytail` |
+| Reviewing a diff, branch, commit or PR | `ponytail-review` |
+| Auditing the repo or a folder, or asked what can be deleted | `ponytail-audit` |
+| Listing deferred `shortcut:` comments | `ponytail-debt` |
+| Asked what ponytail saves, or how to use it | `ponytail-gain`, `ponytail-help` |
+
+Run `ponytail-task-to-pr` only when the user calls it by name, because it pushes and posts on GitHub.
+
+For other work, check the skills your tool lists and the rest of these folders, and load the ones that fit. This file and the user's request override any skill, including on reply format, checks, review rounds and PR comments.
+
 ## Checks
 
 There is no CI, so run these yourself. All of them are offline.
