@@ -38,7 +38,7 @@ This is the map of the `agent-swarm-fusion` documentation. The repository ships 
 
 ## Contributing
 
-[CONTRIBUTING.md](../CONTRIBUTING.md) covers setup, the rules that must not regress, how to run the tests, and how to add a mode, a runtime form, a provider adapter or a skill. [CLAUDE.md](../CLAUDE.md) holds the original developer notes that agents read in this repository.
+[CONTRIBUTING.md](../CONTRIBUTING.md) covers setup, the rules that must not regress, how to run the tests, and how to add a mode, a runtime form, a provider adapter or a skill. [AGENTS.md](../AGENTS.md) holds the short notes that coding agents load in this repository.
 
 ## Release guide and historical records
 

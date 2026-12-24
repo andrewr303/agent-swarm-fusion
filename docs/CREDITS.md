@@ -2,7 +2,7 @@
 
 This repository is named `agent-swarm-fusion`. It publishes the Fusion plugin: the plugin id, the `/fusion:*` slash commands, the `fusion_swarm` Python package and the `FUSION_*` environment variables keep the `fusion` name. "Fusion" below means that plugin.
 
-Fusion builds on academic research, multi-model systems engineering, and open-source agent orchestration projects. The algorithms and coordination primitives in `python/fusion_swarm/` and `scripts/` are written against the Python 3.10+ standard library and local CLI subprocesses (the installers enforce Python 3.10+, see `install.sh`). This page attributes the papers and repositories that inspired each capability. The one exception to "written here" is the vendored `ultracode/` tree, described in [Vendored code](#vendored-code).
+Fusion builds on academic research, multi-model systems engineering, and open-source agent orchestration projects. The algorithms and coordination primitives in `python/fusion_swarm/` and `scripts/` are written against the Python 3.10+ standard library and local CLI subprocesses (the installers enforce Python 3.10+, see `install.sh`). This page attributes the papers and repositories that inspired each capability. The exceptions to "written here" are the vendored `ultracode/` tree and the ponytail skills for coding agents, both described in [Vendored code](#vendored-code).
 
 ---
 
@@ -10,7 +10,7 @@ Fusion builds on academic research, multi-model systems engineering, and open-so
 
 | Capability in Fusion | Primary Sources & Inspiration | How Fusion adapts it |
 | :--- | :--- | :--- |
-| **Blind Parallel Fan-Out & Off-Panel Judge (`panel`, `fusion.sh`)** | **OpenRouter** — *Fusion: How It Works and When to Use It* & *Surpassing Frontier Performance with Fusion* | Dispatches identical neutral prompts (`in parallel and blind`) across distinct local CLI model families and keeps the synthesizer/judge off the responder panel by default (`CLAUDE.md`, "Judge stays off the panel"). |
+| **Blind Parallel Fan-Out & Off-Panel Judge (`panel`, `fusion.sh`)** | **OpenRouter** — *Fusion: How It Works and When to Use It* & *Surpassing Frontier Performance with Fusion* | Dispatches identical neutral prompts (`in parallel and blind`) across distinct local CLI model families and keeps the synthesizer/judge off the responder panel by default (`AGENTS.md`, "The judge stays off the panel"). |
 | **Anonymized Cross-Review & Anti-Conformity (`council`, `anti-conformity.md`)** | **Andrej Karpathy** — [`karpathy/llm-council`](https://github.com/karpathy/llm-council), **`openfusion`**, **council-of-high-intelligence**, **`nexus-dev`** | Strips provider identities in Round 2 (`Response A`, `Response B`, `Response C`) and enforces the `name-the-flaw` directive so reviewers cannot rubber-stamp peer responses. |
 | **Sidekick Feedback Loop & Scoped Worker Briefs (`sidekick.py`, `metaloop.py`, `ureview.sh`)** | **Cognition AI** — *Introducing Fusion in Devin Desktop & CLI* | Separates architectural judgment ("genius-boss" Lead/Operator + cross-family Advisor) from scoped, file-bounded execution briefs ("idiot-boss" anti-micromanagement guardrails). |
 | **Host-Neutral Manifests & Nested AndrewCode Runtime (`kimi.plugin.json`, `spawn.py`, `hive.py`)** | **AndrewAgent** (`CLAUDE.md`, `CODEX.md`, `KIMI.md`) | Unified plugin surface across Claude Code, OpenAI Codex CLI, and AndrewCode with strict non-interactive `--prompt-file` subprocess invocation. |
@@ -73,3 +73,5 @@ Fusion only wraps it:
 What checks it. `tests/validate.sh` only greps the skill and command text for the no-discovery and direct-execution guards. `tests/test_andrewcode_transport.py` loads `ultracode/providers/codex_oauth.py` to assert that it never launches a credential-refresh CLI, and scans every `.py` file under `ultracode/` for subprocess calls without `creationflags` (hidden-window rule). `bash scripts/ultracode.sh test` ran offline in a scratch copy and ended with `ALL TESTS PASSED`.
 
 Anything you change inside `ultracode/` keeps the upstream MIT license and its copyright line.
+
+The skills in `.claude/skills/ponytail*` and `.agents/skills/ponytail*`, and `.agents/rules/ponytail.md`, are unmodified copies from **ponytail** 5.4.0 by DietrichGebert (<https://github.com/DietrichGebert/ponytail>), MIT. The license text is in [`../.claude/skills/ponytail/LICENSE`](../.claude/skills/ponytail/LICENSE).
